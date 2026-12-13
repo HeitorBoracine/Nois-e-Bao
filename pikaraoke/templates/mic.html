@@ -59,6 +59,9 @@
       $("#mic-status-tag").removeClass("is-success").addClass("is-dark").text("Desligado");
       $("#mic-tuner-ring").removeClass("is-live");
       $("#mic-level-fill").css("width", "0%");
+      $("#mic-note, #pocket-lock-note").text("--");
+      $("#mic-hz").text("Silêncio");
+      $("#mic-conf").text("0%");
       $("#mic-pocket-lock-btn").hide();
       $("#mic-silent-warning").hide();
       closePocketLock();

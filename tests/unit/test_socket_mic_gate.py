@@ -40,6 +40,7 @@ PUBLIC_EVENTS = [
     ("party_comment", ({"text": "Mandou bem!", "sender": "Heitor"},)),
     ("party_vote", ({"stars": 5, "sender": "Heitor"},)),
     ("mic_pitch_frame", ({"pitch_hz": 440.0, "confidence": 0.9, "rms": 0.1},)),
+    ("mic_stopped", ({"singer_id": "phone-1"},)),
     ("mic_diag_ping", (1234.0,)),
     ("mic_diag_report", ("relatorio do celular",)),
 ]

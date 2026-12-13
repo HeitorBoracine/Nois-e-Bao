@@ -89,6 +89,7 @@ class TestLiveScoringEngine:
         for freq in [261.63, 293.66, 329.63, 349.23, 392.00] * 5:
             engine.ingest_pitch_sample(pitch_hz=freq, confidence=0.88, rms=0.12, source="browser_mic")
 
+        engine._singing_seconds = 10.0  # the test frames arrive instantly
         final = engine.finalize_performance(
             audience_score=90, votes_count=3, reaction_bonus=5, reactions_count=4
         )
@@ -108,6 +109,7 @@ class TestLiveScoringEngine:
         engine._song_started_at -= 5.0
         for freq in [220.0, 246.94, 261.63, 293.66] * 5:
             engine.ingest_pitch_sample(pitch_hz=freq, confidence=0.85, rms=0.15)
+        engine._singing_seconds = 10.0
         res = engine.finalize_performance()
         assert res["mode"] == mode
         assert res["used_mic"] is True

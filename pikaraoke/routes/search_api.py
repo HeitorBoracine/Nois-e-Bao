@@ -8,7 +8,7 @@ from flask_smorest import Blueprint
 from marshmallow import Schema, ValidationError, fields, validate, validates_schema
 
 from pikaraoke.lib.auth import public
-from pikaraoke.lib.current_app import get_karaoke_instance
+from pikaraoke.lib.current_app import get_karaoke_instance, is_admin
 from pikaraoke.lib.singer_manager import SINGER_NAME_MAX_LENGTH
 from pikaraoke.lib.title_formatter import batch_format_search_titles
 from pikaraoke.lib.youtube_dl import (
@@ -19,6 +19,7 @@ from pikaraoke.lib.youtube_dl import (
     rank_karaoke_results,
 )
 from pikaraoke.lib.youtube_stream import make_yt_stream_uri
+from pikaraoke.routes.queue_api import play_queued_song_now
 
 _ = flask_babel.gettext
 
@@ -54,6 +55,10 @@ class DownloadBody(Schema):
     queue = fields.Boolean(
         load_default=False, metadata={"description": "Whether to queue the song after download"}
     )
+    play_now = fields.Boolean(
+        load_default=False,
+        metadata={"description": "Admin only: replace the song on stage with this one"},
+    )
 
     @validates_schema
     def check_fields(self, data, **kwargs):
@@ -79,8 +84,14 @@ def preview(query):
     return jsonify({"stream_url": stream_url})
 
 
-def queue_youtube_song(k, song: str, user: str, title: str, queue: bool):
-    """Queue a YouTube song by streaming it (default) or hand it to the download worker."""
+def queue_youtube_song(
+    k, song: str, user: str, title: str, queue: bool, play_now: bool = False
+):
+    """Queue a YouTube song by streaming it (default) or hand it to the download worker.
+
+    play_now (admin only) also puts a streamed song on stage at once; a song that has
+    to be downloaded first can only be queued.
+    """
     stream_online = False
     if queue and hasattr(k, "preferences") and k.preferences is not None:
         pref_val = k.preferences.get_or_default("stream_online_mode")
@@ -93,6 +104,8 @@ def queue_youtube_song(k, song: str, user: str, title: str, queue: bool):
             existing = k.db.get_paths_by_youtube_ids([video_id]).get(video_id)
             if existing and os.path.isfile(existing):
                 success, message = k.queue_manager.enqueue(existing, user)
+                if success and play_now and is_admin():
+                    play_queued_song_now(k, existing)
                 return jsonify(
                     {
                         "status": "ok",
@@ -103,6 +116,8 @@ def queue_youtube_song(k, song: str, user: str, title: str, queue: bool):
                 )
             stream_uri = make_yt_stream_uri(video_id, title)
             success, message = k.queue_manager.enqueue(stream_uri, user)
+            if success and play_now and is_admin():
+                play_queued_song_now(k, stream_uri)
             return jsonify(
                 {
                     "status": "ok",
@@ -129,6 +144,7 @@ def download(form):
         form["song_added_by"],
         form["song_title"],
         form.get("queue", False),
+        form.get("play_now", False),
     )
 
 

@@ -200,13 +200,18 @@ def test_an_empty_mix_queues_nothing_and_is_not_retried_in_a_loop(
 
 
 def test_fetch_mix_parses_ids_and_titles():
-    stdout = f"{SEED}\tSeed\nbbbbbbbbbbb\tSecond: with\ttab\nnot-an-id\tIgnored\n"
+    stdout = (
+        f'{{"id": "{SEED}", "title": "Seed"}}\n'
+        '{"id": "bbbbbbbbbbb", "title": "Evid\\u00eancias \\u2019 Chit\\u00e3ozinho"}\n'
+        '{"id": "not-an-id", "title": "Ignored"}\n'
+        "garbage line\n"
+    )
     done = subprocess.CompletedProcess([], 0, stdout=stdout, stderr="")
 
     with patch.object(youtube_suggestions.subprocess, "run", return_value=done):
         pairs = fetch_mix(SEED)
 
-    assert pairs == [(SEED, "Seed"), ("bbbbbbbbbbb", "Second: with\ttab")]
+    assert pairs == [(SEED, "Seed"), ("bbbbbbbbbbb", "Evidências ’ Chitãozinho")]
 
 
 def test_fetch_mix_returns_nothing_when_yt_dlp_fails():

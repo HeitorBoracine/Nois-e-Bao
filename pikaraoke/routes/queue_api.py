@@ -136,7 +136,7 @@ def _resolve_queued_song_path(k, raw_song: str) -> str:
     return decoded
 
 
-def _play_queued_song_now(k, song: str) -> None:
+def play_queued_song_now(k, song: str) -> None:
     """Move a queued song to the head and start it, replacing whatever is playing."""
     k.queue_manager.move_to_top(song)
     title = k.song_manager.display_name_from_path(song)
@@ -163,7 +163,7 @@ def queue_edit(query):
     if action == "play_now":
         if not k.queue_manager.is_song_in_queue(song):
             return jsonify({"success": False})
-        _play_queued_song_now(k, song)
+        play_queued_song_now(k, song)
         return jsonify({"success": True})
     if action == "top":
         success = k.queue_manager.move_to_top(song)

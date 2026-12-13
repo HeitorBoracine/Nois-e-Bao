@@ -468,6 +468,10 @@
     }
 
     stop() {
+      // Tell the TV at once, so this phone's card leaves instead of freezing on its last note.
+      if (this.active && this.socket && this.socket.connected) {
+        this.socket.emit("mic_stopped", { singer_id: singerId() });
+      }
       this.active = false;
       if (this._silenceTimer) {
         clearInterval(this._silenceTimer);

@@ -461,7 +461,12 @@
     html += '<div class="queue-song-cell">';
     html += renderQueueThumb(e.youtube_id);
     html += '<div class="queue-song-info">';
-    html += '<div class="queue-song-title">' + escapeHtml(e.title) + '</div>';
+    if (isAdmin) {
+      // Tapping the title plays the song now, same as "Play now" in the row menu.
+      html += '<div class="queue-song-title is-clickable queue-song-play" data-file="' + escape(e.file) + '" title="Tocar agora">' + escapeHtml(e.title) + '</div>';
+    } else {
+      html += '<div class="queue-song-title">' + escapeHtml(e.title) + '</div>';
+    }
     if (e.suggested) {
       html += '<div class="queue-song-singer"><span class="tag is-info is-light is-rounded" title="{{ _("YouTube suggestion") | forceescape }}"><i class="ph ph-youtube-logo mr-1"></i>{{ _("Suggestion") | forceescape }}</span></div>';
     } else {
@@ -705,6 +710,11 @@
           var user = decodeURIComponent($btn.data('user') || '');
           var ytid = decodeURIComponent($btn.data('ytid') || '');
           openSongOptions(index, file, title, user, ytid, this);
+      });
+
+      $(document).off('click.queueplay').on('click.queueplay', '.queue-song-play', function() {
+          window.currentSongOptions.file = decodeURIComponent($(this).data('file'));
+          window.executeQueueAction('play_now');
       });
 
       // Now-playing options button

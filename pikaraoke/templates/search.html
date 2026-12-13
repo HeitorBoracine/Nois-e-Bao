@@ -303,6 +303,13 @@
 				'<span>{{ _("Save for later") | forceescape }}</span>' +
 			"</button>";
 
+		// Admin only: interrupts the song on stage, like the queue's own "Play now".
+		const playNowBtn = {{ 'true' if admin else 'false' }} ?
+			'<button class="button is-warning search_result_items_download" data-queue="1" data-playnow="1">' +
+				'<span class="icon"><i class="ph ph-play-circle"></i></span>' +
+				'<span>Tocar agora</span>' +
+			"</button>" : "";
+
 		function buildResultRowHtml(item, idx) {
 			const safeId = escapeHtml(item.video_id);
 			const safeTitle = escapeHtml(item.title);
@@ -356,6 +363,7 @@ saveLaterBtn;
 saveLaterBtn;
 			} else {
 				actionsHtml =
+					playNowBtn +
 					'<button class="button is-success search_result_items_download" data-queue="1">' +
 					'<span class="icon"><i class="ph ph-plus-circle"></i></span>' +
 					'<span>{{ _("Add to queue") | forceescape }}</span>' +
@@ -663,7 +671,7 @@ saveLaterBtn;
 		// This POST only hands the song to the download worker, which runs yt-dlp
 		// afterwards, so no caller may report that the file has arrived. Completion
 		// comes back later on the song_downloaded socket event.
-		function requestDownload(songUrl, songTitle, addToQueue, onSettled) {
+		function requestDownload(songUrl, songTitle, addToQueue, onSettled, playNow) {
 			resolveSinger().done(function (name) {
 				$.ajax({
 					url: "{{ url_for('search_api.download') }}",
@@ -674,6 +682,7 @@ saveLaterBtn;
 						song_title: songTitle || "",
 						song_added_by: name,
 						queue: addToQueue,
+						play_now: Boolean(playNow),
 					}),
 					success: function (data) { onSettled(true, data); },
 					error: function () { onSettled(false, null); },
@@ -784,6 +793,8 @@ const $frame = $row.find(".img-frame");
 		// Morph ONLY the primary queue button in-place (zero layout jump, zero blink!)
 		function setPrimaryActionBtn($btn, state) {
 			if (!$btn || !$btn.length) return;
+			// "Tocar agora" is only on offer while the song is neither queued nor playing.
+			$btn.siblings("[data-playnow]").toggle(state !== "playing" && state !== "queued");
 			$btn.removeClass("is-loading is-success is-danger is-warning is-light search_result_items_download search_result_items_unqueue")
 				.prop("disabled", false);
 			if (state === "playing") {
@@ -835,7 +846,8 @@ $btn.addClass("is-success search_result_items_download")
 					const $li = $(this);
 					const ytId = $li.attr("data-ytID");
 					if (!ytId) return;
-const $primary = $li.find(".search_result_items_actions").children().first();
+// "Tocar agora" comes first in the row but is not the song's primary state button.
+const $primary = $li.find(".search_result_items_actions").children().not("[data-playnow]").first();
 if (!$primary.length || $primary.hasClass("is-loading") || $primary.hasClass("is-static")) return;
 const desired = activeMap[ytId] || "idle";
 // A song already in the library shows a plain "Add to queue" link; once queued
@@ -868,6 +880,7 @@ if ($primary.is("a.add-song-link")) {
 			const item = this.closest("li");
 			const $actions = $btn.closest(".search_result_items_actions");
 			const wantQueue = Boolean(this.dataset.queue);
+			const playNow = Boolean(this.dataset.playnow);
 			// Spin ONLY the clicked button — keeps layout 100% steady with zero blink!
 			$btn.addClass("is-loading").prop("disabled", true);
 			requestDownload(
@@ -883,8 +896,15 @@ if ($primary.is("a.add-song-link")) {
 						if (data.queued) {
 							const ytId = item.getAttribute("data-ytID");
 							if (ytId) searchState.queuedIds[ytId] = "queued";
-							showNotification(data.message || "Música adicionada à fila!", "is-success");
-							setPrimaryActionBtn($btn, "queued");
+							if (playNow) {
+								// The plain "Add to queue" button of the row becomes "Playing · Stop".
+								$btn.removeClass("is-loading").prop("disabled", false);
+								setPrimaryActionBtn($actions.find(".search_result_items_download[data-queue]").not($btn).first(), "playing");
+								showNotification("Tocando agora!", "is-success");
+							} else {
+								showNotification(data.message || "Música adicionada à fila!", "is-success");
+								setPrimaryActionBtn($btn, "queued");
+							}
 						} else {
 							showNotification(data.message || "Música já está na fila.", "is-warning");
 							$btn.removeClass("is-loading").prop("disabled", false);
@@ -894,7 +914,8 @@ if ($primary.is("a.add-song-link")) {
 // Classic background download mode ("Save for later" or streaming disabled)
 showPending($actions, $btn);
 startDownloadPoll();
-				}
+				},
+				playNow
 			);
 		});
 
@@ -1366,6 +1387,12 @@ restoreChoice($a);
 						   only element child, and Bulma's icon-only-button rule then applies
 						   negative margins that pull the text over the glyph. #}
 						{# MSG: Button which downloads a song and puts it straight in the queue. #}
+						{% if admin %}
+						<button class="button is-warning search_result_items_download" data-queue="1" data-playnow="1">
+							<span class="icon"><i class="ph ph-play-circle"></i></span>
+							<span>Tocar agora</span>
+						</button>
+						{% endif %}
 						<button class="button is-success search_result_items_download" data-queue="1">
 							<span class="icon"><i class="ph ph-plus-circle"></i></span>
 							<span>{% trans %}Add to queue{% endtrans %}</span>

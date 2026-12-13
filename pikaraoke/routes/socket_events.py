@@ -397,6 +397,14 @@ def setup_socket_events(socketio):
         )
         mic_diagnostics.record_frame(request.sid, data, time.perf_counter() - started)
 
+    @open_to_room("mic_stopped")
+    def handle_mic_stopped(data: dict) -> None:
+        """A phone turned its mic off: its card leaves the TV, its score stays on record."""
+        if not isinstance(data, dict):
+            return
+        k = get_karaoke_instance()
+        k.scoring_engine.stop_singer(str(data.get("singer_id") or request.sid or "anon")[:40])
+
     @open_to_room("mic_diag_ping")
     def handle_mic_diag_ping(client_sent_ms: float | None = None) -> dict:
         """Diagnostics probe: the ack is the round-trip and carries live server load."""

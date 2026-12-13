@@ -68,6 +68,9 @@ SCORING_MODES: dict[str, dict[str, str]] = {
     },
 }
 
+# Someone who sang for less than this is left out of the final scores altogether.
+MIN_SINGING_SECONDS = 5.0
+
 # A score starts at zero and climbs as the singer keeps singing: this many analysed
 # frames (a few seconds) make the running average count in full. Only the live
 # display is eased in; the final score is the plain average of the song.
@@ -665,6 +668,8 @@ class LiveScoringEngine:
         self._max_streak: int = 0
         self._silent_frames: int = 0
         self._frame_counter: int = 0
+        self._singing_seconds: float = 0.0
+        self._last_frame_at: float = 0.0
 
         # Per-singer live cards for the TV (one per phone with its mic on).
         self._singers: dict[str, dict[str, Any]] = {}
@@ -879,6 +884,8 @@ class LiveScoringEngine:
             self._max_streak = 0
             self._silent_frames = 0
             self._frame_counter = 0
+            self._singing_seconds = 0.0
+            self._last_frame_at = 0.0
             self._bandpass.reset()
 
         with self._singers_lock:
@@ -941,9 +948,13 @@ class LiveScoringEngine:
                     "streak": 0,
                     "silent": 0,
                     "note": "--",
+                    "sung_s": 0.0,
+                    "last_at": 0.0,
                 }
                 self._singers[singer_id] = st
             st["name"] = (name or "").strip()[:24] or "Cantor"
+            gap = min(now - st["last_at"], 0.25) if st["last_at"] else 0.0
+            st["last_at"] = now
             st["seen"] = now
             st["singing"] = singing
             if singing:
@@ -966,6 +977,7 @@ class LiveScoringEngine:
                 st["ema_init"] = True
                 st["sum"] += frame
                 st["frames"] += 1
+                st["sung_s"] += gap
                 st["streak"] = st["streak"] + 1 if frame >= 0.60 else 0
             else:
                 st["silent"] += 1
@@ -979,6 +991,17 @@ class LiveScoringEngine:
             self._singers_emit_at = now
             cards = self._singers_cards_locked(now)
         self._emit("scoring_singers", cards)
+
+    def stop_singer(self, singer_id: str) -> None:
+        """The phone's mic went off: drop its card now (its record stays for the final score)."""
+        with self._singers_lock:
+            st = self._singers.get(singer_id)
+            if st is None:
+                return
+            st["seen"] = 0.0
+            st["singing"] = False
+            st["note"] = "--"
+        self.flush_singers()
 
     def _singers_cards_locked(self, now: float) -> list[dict[str, Any]]:
         # Singers who went quiet leave the cards but stay in the song's record,
@@ -1003,14 +1026,15 @@ class LiveScoringEngine:
     def finalize_singers(self, audience_for, bonus_for) -> list[dict[str, Any]]:
         """Final score for each phone that sang at all this song, even one who dropped out.
 
-        A singer who switched the mic off early keeps the score earned while it was on.
+        A singer who switched the mic off early keeps the score earned while it was on,
+        but only if they sang for MIN_SINGING_SECONDS.
 
         `audience_for(id)` gives (audience_score|None, votes) and `bonus_for(id)`
         gives (reaction_bonus, reactions): both already blend what was aimed at
         everyone with what was aimed at that singer.
         """
         with self._singers_lock:
-            sang = [dict(v) for v in self._singers.values() if v["frames"] >= 1]
+            sang = [dict(v) for v in self._singers.values() if v["sung_s"] >= MIN_SINGING_SECONDS]
         out = []
         for v in sang:
             avg = v["sum"] / v["frames"]
@@ -1085,6 +1109,8 @@ class LiveScoringEngine:
                 return self._last_telemetry
 
             self._frame_counter += 1
+            frame_gap = min(now - self._last_frame_at, 0.25) if self._last_frame_at else 0.0
+            self._last_frame_at = now
             self._active_source = source
             self._rms_history.append(rms)
 
@@ -1145,6 +1171,7 @@ class LiveScoringEngine:
                     self._ema_score = 0.15 * frame_score + 0.85 * self._ema_score
                     self._ema_init = True
                     self._total_voiced_frames += 1
+                    self._singing_seconds += frame_gap
                     self._score_sum += frame_score
 
                 self._prev_singer_midi = singer_midi
@@ -1290,7 +1317,7 @@ class LiveScoringEngine:
         """Compute final score & detailed breakdown at the end of a song."""
         with self._lock:
             voiced = self._total_voiced_frames
-            used_mic = voiced >= 12  # At least ~0.5s of real singing detected
+            used_mic = self._singing_seconds >= MIN_SINGING_SECONDS
             raw_mic_score: int | None = None
             if used_mic:
                 # Apply a friendly karaoke curve so realistic amateur singing lands in 55..99

@@ -6,6 +6,7 @@ suggestion, so the singer can see it, remove it, or let it play. Only karaoke
 versions are suggested (a title that says so), unless "include non-karaoke" is on.
 """
 
+import json
 import logging
 import subprocess
 import threading
@@ -46,8 +47,10 @@ def fetch_mix(video_id: str, proxy: str | None = None) -> list[tuple[str, str]]:
         "--flat-playlist",
         "--playlist-end",
         str(MIX_SIZE),
+        # JSON, because yt-dlp prints plain text in the Windows code page: accents
+        # would arrive as broken bytes, JSON escapes them into plain ASCII.
         "--print",
-        "%(id)s\t%(title)s",
+        "%(.{id,title})j",
         "--no-warnings",
     ]
     cmd += _js_runtime_args()
@@ -72,9 +75,13 @@ def fetch_mix(video_id: str, proxy: str | None = None) -> list[tuple[str, str]]:
 
     pairs = []
     for line in proc.stdout.splitlines():
-        found_id, _, title = line.partition("\t")
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        found_id = str(entry.get("id") or "")
         if YOUTUBE_ID_PATTERN.fullmatch(found_id):
-            pairs.append((found_id, title.strip() or f"YouTube ({found_id})"))
+            pairs.append((found_id, str(entry.get("title") or "").strip() or f"YouTube ({found_id})"))
     return pairs
 
 

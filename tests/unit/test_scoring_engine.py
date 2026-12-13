@@ -66,15 +66,35 @@ def test_score_climbs_from_zero_instead_of_opening_mid_scale():
     assert later["score"] > first["score"] + 30
 
 
-def test_a_singer_who_dropped_out_early_still_gets_a_score():
+def test_only_singers_with_five_seconds_of_singing_are_scored():
     from pikaraoke.lib.scoring_engine import LiveScoringEngine
 
     engine = LiveScoringEngine()
     engine.start_song("p1")
     engine.track_singer("quit", "Caio", pitch_hz=220.0, confidence=0.9, rms=0.2)
+    engine.track_singer("stayed", "Duda", pitch_hz=220.0, confidence=0.9, rms=0.2)
+    engine._singers["stayed"]["sung_s"] = 5.0
+    engine._singers["quit"]["sung_s"] = 4.9
 
     done = engine.finalize_singers(lambda _id: (None, 0), lambda _id: (0, 0))
-    assert [s["name"] for s in done] == ["Caio"]
+    assert [s["name"] for s in done] == ["Duda"]
+
+
+def test_stopping_the_mic_clears_the_card_but_keeps_the_record():
+    from pikaraoke.lib.scoring_engine import LiveScoringEngine
+    import time
+
+    cards = []
+    engine = LiveScoringEngine(emit_fn=lambda event, payload: cards.append(payload))
+    engine.start_song("p1")
+    engine.track_singer("a", "Ana", pitch_hz=220.0, confidence=0.9, rms=0.2)
+    engine._singers["a"]["sung_s"] = 8.0
+
+    engine.stop_singer("a")
+
+    assert cards[-1] == []
+    assert engine._singers["a"]["note"] == "--"
+    assert len(engine.finalize_singers(lambda _id: (None, 0), lambda _id: (0, 0))) == 1
 
 
 def test_a_new_song_starts_every_singer_from_scratch():

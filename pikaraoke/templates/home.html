@@ -586,7 +586,9 @@
 			if (mine) {
 				$("#home-live-score-badge").show();
 				$("#home-live-score-val").text(mine.score || mine.live || 0);
-				$("#home-live-note-val").text(mine.note || "--");
+				$("#home-live-note-val").text(mine.singing ? (mine.note || "--") : "--");
+			} else {
+				$("#home-live-note-val").text("--");
 			}
 		});
 
