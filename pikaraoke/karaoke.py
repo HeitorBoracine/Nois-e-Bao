@@ -313,6 +313,9 @@ class Karaoke:
         # PalcoLivre social, playlist, voting, and real-time vocal scoring engines
         self.party_manager = PartyManager(db=self.db, emit_fn=self._emit_party_event)
         self.scoring_engine = LiveScoringEngine(emit_fn=self._emit_party_event)
+        self.scoring_engine.is_song_sounding = lambda: (
+            self.playback_controller.is_playing and not self.playback_controller.is_paused
+        )
 
         # Initialize queue manager
         self.queue_manager = QueueManager(

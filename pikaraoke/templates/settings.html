@@ -455,6 +455,50 @@
 					</label>
 					<input id="pref-splash-scale" class="user-preference-input input is-flex-shrink-0 ml-4" type="number" min="0.5" max="4" step="0.1" data-pref="splash_scale" data-start-value="{{ splash_scale }}" value="{{ splash_scale }}" />
 				</div>
+				<div class="panel-block px-5 py-3 is-justify-content-space-between is-align-items-center is-flex-wrap-wrap is-gap-2">
+					<label for="pref-singer-cards-position" style="flex: 1 1 15rem">
+						Posição dos cartões de nota
+						<span class="is-block is-size-7 has-text-grey-light">Onde aparecem os cartões com a nota e os pontos de cada microfone.</span>
+					</label>
+					<div class="select is-flex-shrink-0 ml-auto">
+						<select id="pref-singer-cards-position" class="user-preference-input" data-pref="singer_cards_position" data-start-value="{{ singer_cards.position }}">
+							<option value="right" {% if singer_cards.position == "right" %}selected{% endif %}>Direita</option>
+							<option value="left" {% if singer_cards.position == "left" %}selected{% endif %}>Esquerda</option>
+							<option value="top" {% if singer_cards.position == "top" %}selected{% endif %}>Topo</option>
+							<option value="bottom" {% if singer_cards.position == "bottom" %}selected{% endif %}>Embaixo</option>
+							<option value="top-right" {% if singer_cards.position == "top-right" %}selected{% endif %}>Canto superior direito</option>
+							<option value="top-left" {% if singer_cards.position == "top-left" %}selected{% endif %}>Canto superior esquerdo</option>
+							<option value="bottom-right" {% if singer_cards.position == "bottom-right" %}selected{% endif %}>Canto inferior direito</option>
+							<option value="bottom-left" {% if singer_cards.position == "bottom-left" %}selected{% endif %}>Canto inferior esquerdo</option>
+							<option value="custom" {% if singer_cards.position == "custom" %}selected{% endif %}>Personalizada (usar X e Y)</option>
+						</select>
+					</div>
+				</div>
+				<div class="panel-block px-5 py-3 is-justify-content-space-between is-align-items-center is-flex-wrap-wrap is-gap-2">
+					<label for="pref-singer-cards-x" style="flex: 1 1 15rem">
+						Posição personalizada (X e Y, %)
+						<span class="is-block is-size-7 has-text-grey-light">Centro dos cartões, de 0 a 100 da largura e da altura da tela. Vale só em "Personalizada".</span>
+					</label>
+					<div class="is-flex is-flex-shrink-0 ml-auto">
+						<input id="pref-singer-cards-x" class="user-preference-input input" style="width: 5em" type="number" min="0" max="100" data-pref="singer_cards_x" data-start-value="{{ singer_cards.x }}" value="{{ singer_cards.x }}" aria-label="X (%)" />
+						<input id="pref-singer-cards-y" class="user-preference-input input ml-2" style="width: 5em" type="number" min="0" max="100" data-pref="singer_cards_y" data-start-value="{{ singer_cards.y }}" value="{{ singer_cards.y }}" aria-label="Y (%)" />
+					</div>
+				</div>
+				<div class="panel-block px-5 py-3 is-justify-content-space-between is-align-items-center is-flex-wrap-wrap is-gap-2">
+					<label for="pref-singer-cards-scale" style="flex: 1 1 15rem">
+						Tamanho dos cartões de nota
+						<span class="is-block is-size-7 has-text-grey-light">1 é o tamanho original; menos deixa mais discreto.</span>
+					</label>
+					<input id="pref-singer-cards-scale" class="user-preference-input input is-flex-shrink-0 ml-auto" style="width: 6em" type="number" min="0.3" max="2" step="0.1" data-pref="singer_cards_scale" data-start-value="{{ singer_cards.scale }}" value="{{ singer_cards.scale }}" />
+				</div>
+				<label class="panel-block px-5 py-3 is-justify-content-space-between">
+					<span style="flex: 1 1 0">Esconder o nome da nota</span>
+					<input id="pref-singer-cards-hide-note" type="checkbox" class="user-preference-checkbox switch ml-4 mr-0" data-pref="singer_cards_hide_note" {% if singer_cards.hide_note == True %}checked{% endif %}>
+				</label>
+				<label class="panel-block px-5 py-3 is-justify-content-space-between">
+					<span style="flex: 1 1 0">Esconder a barra de volume</span>
+					<input id="pref-singer-cards-hide-meter" type="checkbox" class="user-preference-checkbox switch ml-4 mr-0" data-pref="singer_cards_hide_meter" {% if singer_cards.hide_meter == True %}checked{% endif %}>
+				</label>
 			</div>
 
 			<hr class="my-0">

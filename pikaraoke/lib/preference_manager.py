@@ -40,6 +40,9 @@ class PreferenceManager:
         "disable_score": False,
         "autoplay": True,
         "youtube_suggestions": False,
+        # Mirrors the Search page's "Include non-karaoke matches", so the suggestions
+        # and the song list on the queue page follow it too.
+        "include_non_karaoke": False,
         "limit_user_songs_by": 0,
         "enable_fair_queue": False,
         "cdg_pixel_scaling": False,
@@ -52,6 +55,13 @@ class PreferenceManager:
         "hide_session_name": False,
         "hide_logo": False,
         "splash_scale": 1.0,
+        # Live singer cards on the TV: where they sit, how big, and what they show.
+        "singer_cards_position": "right",
+        "singer_cards_x": 50,
+        "singer_cards_y": 50,
+        "singer_cards_scale": 0.8,
+        "singer_cards_hide_note": False,
+        "singer_cards_hide_meter": False,
         "mic_settings": "{}",
         "enable_title_tidy": False,
         "enable_folder_browsing": False,
@@ -232,3 +242,8 @@ class PreferenceManager:
             for pref, default in self.DEFAULTS.items():
                 setattr(self._target, pref, default)
         return success, message
+
+
+SINGER_CARD_PREFERENCES = tuple(
+    key for key in PreferenceManager.DEFAULTS if key.startswith("singer_cards_")
+)

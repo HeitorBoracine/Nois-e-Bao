@@ -1531,24 +1531,23 @@ html[data-theme="dark"] body:not(.is-splash-page) {
   to { opacity: 1; transform: translateX(0); }
 }
 
-/* Live singer cards: one per phone with the mic on, stacked on the right edge,
-   centred as a group. Each card is placed by splash.js with a transform, so the
-   others glide up or down when a singer joins or leaves. */
+/* Live singer cards: one per phone with the mic on. splash.js places each card with
+   --x/--y/--s (screen pixels and scale) from the position chosen in the settings,
+   so the others glide when a singer joins or leaves. */
 #live-scoring-hud {
   position: fixed;
-  top: 50%;
-  right: 16px;
-  width: 200px;
+  top: 0;
+  left: 0;
+  width: 0;
   height: 0;
   z-index: 14;
   pointer-events: none;
-  transform-origin: right center;
 }
 
 #live-scoring-hud .singer-card {
   position: absolute;
   top: 0;
-  right: 0;
+  left: 0;
   width: 200px;
   height: 84px;
   box-sizing: border-box;
@@ -1560,13 +1559,21 @@ html[data-theme="dark"] body:not(.is-splash-page) {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   color: #fff;
   opacity: 0;
+  transform-origin: 0 0;
+  transform: translate(var(--x, 0px), var(--y, 0px)) scale(var(--s, 1));
   transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease,
     border-color 0.2s, box-shadow 0.2s;
   will-change: transform, opacity;
 }
 
+#live-scoring-hud.hide-meter .singer-card { height: 72px; }
+#live-scoring-hud.hide-meter .sc-meter { display: none; }
+#live-scoring-hud.hide-note .sc-note { display: none; }
 #live-scoring-hud .singer-card.is-in { opacity: 1; }
-#live-scoring-hud .singer-card.is-entering { transform: translate(60px, var(--y, 0px)) !important; }
+#live-scoring-hud .singer-card.is-entering {
+  transform: translate(calc(var(--x, 0px) + var(--enter-x, 0px)), calc(var(--y, 0px) + var(--enter-y, 0px)))
+    scale(var(--s, 1)) !important;
+}
 #live-scoring-hud .singer-card.is-leaving { opacity: 0; }
 #live-scoring-hud .singer-card.is-singing {
   border-color: rgba(72, 199, 142, 0.7);

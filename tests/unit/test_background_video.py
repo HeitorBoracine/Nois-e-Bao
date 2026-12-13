@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from pikaraoke.lib.background_video import video_choices
+from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.routes.splash import splash_bp
 from pikaraoke.routes.stream import stream_bp
 from tests.conftest import make_route_app
@@ -124,6 +125,7 @@ class TestChoosingTheVideos:
     def karaoke(self):
         k = MagicMock()
         k.is_raspberry_pi = False
+        k.preferences.get_or_default.side_effect = PreferenceManager.DEFAULTS.get
         with (
             patch("pikaraoke.routes.splash.get_karaoke_instance", return_value=k),
             patch("pikaraoke.routes.splash.get_site_name", return_value="PiKaraoke"),

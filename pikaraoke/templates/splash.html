@@ -18,6 +18,7 @@
     showSplashClock: "{{ show_splash_clock }}" == 'True',
     screensaverTimeout: parseInt('{{ screensaver_timeout }}') || 0,
     splashScale: parseFloat('{{ splash_scale }}') || 1,
+    singerCards: {{ singer_cards | tojson }},
     hideOverlay: "{{ hide_overlay }}" == 'True',
     hideSessionName: "{{ hide_session_name }}" == 'True',
     translations: {

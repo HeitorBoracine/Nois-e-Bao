@@ -10,6 +10,7 @@ from pikaraoke.routes.auth_api import auth_api_bp
 from pikaraoke.routes.background_music import background_music_bp
 from pikaraoke.routes.batch_song_renamer import batch_song_renamer_bp
 from pikaraoke.routes.controller import controller_bp
+from pikaraoke.routes.discover import discover_bp
 from pikaraoke.routes.files import files_bp
 from pikaraoke.routes.home import home_bp
 from pikaraoke.routes.images import images_bp
@@ -58,6 +59,7 @@ INTERNAL_BLUEPRINTS = [
     admin_bp,
     queue_bp,
     search_bp,
+    discover_bp,
     sessions_bp,
     files_bp,
     images_bp,

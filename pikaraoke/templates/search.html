@@ -645,10 +645,19 @@ saveLaterBtn;
 		// "Include non-karaoke matches" is the only setting left on this page. Its
 		// initial state is rendered from the cookie server-side so the switch never
 		// animates into position on load; here we only persist later changes.
+		// The suggestions on the queue page follow this too, so the server is told as well
+		// (a guest's device cannot change it, which is fine: the host's choice stands).
+		function syncNonKaraokePreference() {
+			$.post("{{ url_for('preferences.change_preferences') }}", {
+				pref: "include_non_karaoke",
+				val: $("#include-non-karaoke").is(":checked") ? "True" : "False",
+			});
+		}
 		$("#include-non-karaoke").change(function () {
 			Cookies.set("include-non-karaoke", $(this).is(":checked"), {
 				expires: 365,
 			});
+			syncNonKaraokePreference();
 		});
 
 		// This POST only hands the song to the download worker, which runs yt-dlp

@@ -2,7 +2,8 @@
 
 When the last song in the queue starts playing, the next one is picked from the
 YouTube "Mix" of that video (the list YouTube autoplays from) and queued as a
-suggestion, so the singer can see it, remove it, or let it play.
+suggestion, so the singer can see it, remove it, or let it play. Only karaoke
+versions are suggested (a title that says so), unless "include non-karaoke" is on.
 """
 
 import logging
@@ -16,7 +17,13 @@ from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.queue_manager import QueueManager, SUGGESTION_SINGER
 from pikaraoke.lib.title_formatter import standardize_song_identity
-from pikaraoke.lib.youtube_dl import YOUTUBE_ID_PATTERN, _js_runtime_args
+from pikaraoke.lib.youtube_dl import (
+    YOUTUBE_ID_PATTERN,
+    _js_runtime_args,
+    get_search_results,
+    is_karaoke_title,
+    rank_karaoke_results,
+)
 from pikaraoke.lib.youtube_stream import (
     is_yt_stream_uri,
     make_yt_stream_uri,
@@ -82,12 +89,14 @@ class SuggestionManager:
         get_proxy: Callable[[], str | None] = lambda: None,
         fetch: Callable[[str, str | None], list[tuple[str, str]]] = fetch_mix,
         run_async: Callable[..., Any] = spawn,
+        search: Callable[[str], list[Any]] = get_search_results,
     ) -> None:
         self._queue = queue_manager
         self._preferences = preferences
         self._get_proxy = get_proxy
         self._fetch = fetch
         self._run_async = run_async
+        self._search = search
         # Re-entrant: queueing a suggestion announces a queue update that lands back here.
         self._lock = threading.RLock()
         self._busy = False
@@ -96,6 +105,9 @@ class SuggestionManager:
         self._seen_ids: set[str] = set()
         self._playing_id: str | None = None
         self._prefetching: set[str] = set()
+        # Seed titles, and the seeds whose Mix ran dry of karaoke and was searched instead.
+        self._titles: dict[str, str] = {}
+        self._searched: set[str] = set()
         events.on("queue_update", self.ensure_suggestion)
         events.on("skip_requested", self._on_queue_cleared)
         events.on("song_ended", lambda *_: self._on_song_ended())
@@ -166,6 +178,7 @@ class SuggestionManager:
             mix = self._fetch(seed, self._get_proxy()) if needs_mix else []
             if needs_mix:
                 with self._lock:
+                    self._titles.update(dict(mix))
                     self._mixes[seed] = [pair for pair in mix if pair[0] not in self._seen_ids]
             self._queue_next(seed)
         finally:
@@ -201,16 +214,37 @@ class SuggestionManager:
                 for item in self._queue.queue
                 if is_yt_stream_uri(item["file"])
             }
+            karaoke_only = not self._preferences.get_or_default("include_non_karaoke")
             while candidates:
                 video_id, title = candidates.pop(0)
                 if video_id == seed or video_id in queued_ids or video_id in self._seen_ids:
+                    continue
+                if karaoke_only and not is_karaoke_title(title):
                     continue
                 self._seen_ids.add(video_id)
                 return video_id, title
         return None
 
+    def _search_karaoke_like(self, seed: str) -> None:
+        """The Mix had no karaoke left: look for karaoke versions similar to the seed."""
+        with self._lock:
+            title = self._titles.get(seed)
+            if not title or seed in self._searched:
+                return
+            self._searched.add(seed)
+        try:
+            found = rank_karaoke_results(self._search(f'{title} "karaoke"'), title)
+        except Exception as exc:  # noqa: BLE001 - a suggestion is never worth an error
+            logging.warning(f"YouTube suggestions: karaoke search for {seed} failed: {exc}")
+            return
+        with self._lock:
+            self._mixes[seed] = [(r.video_id, r.title) for r in found if r.video_id != seed]
+
     def _queue_next(self, seed: str) -> None:
         picked = self._pick_candidate(seed)
+        if picked is None and not self._preferences.get_or_default("include_non_karaoke"):
+            self._search_karaoke_like(seed)
+            picked = self._pick_candidate(seed)
         if picked is None:
             return
         video_id, raw_title = picked

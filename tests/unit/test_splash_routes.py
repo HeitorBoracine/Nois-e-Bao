@@ -7,6 +7,7 @@ import pytest
 from flask import Flask
 from flask_babel import Babel
 
+from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.routes.splash import (
     _default_score_phrases,
     _get_active_score_phrases,
@@ -113,6 +114,7 @@ class TestHidingTheUrlAndQrCode:
         """Whether each element carrying `css_class` is rendered hidden."""
         k = MagicMock(is_raspberry_pi=False, bg_video_path=None, hide_url=False, hide_qr_code=False)
         k.configure_mock(**hidden)
+        k.preferences.get_or_default.side_effect = PreferenceManager.DEFAULTS.get
         with (
             patch("pikaraoke.routes.splash.get_karaoke_instance", return_value=k),
             patch("pikaraoke.routes.splash.get_site_name", return_value="PiKaraoke"),

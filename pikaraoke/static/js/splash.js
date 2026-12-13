@@ -479,8 +479,13 @@ const updateSubtitles = (subtitleUrl, video) => {
     .catch((e) => console.error(e));
 };
 
+// The note cards show only while the song is really sounding: with it paused,
+// talking to the room must not move anyone's points.
+const songIsSounding = () => !!nowPlaying.now_playing && !nowPlaying.is_paused;
+
 const handleNowPlayingUpdate = (np) => {
   nowPlaying = np;
+  if (window.__scRefresh) window.__scRefresh();
   if (np.session_name !== sessionName) {
     sessionName = np.session_name;
     renderSessionName();
@@ -763,7 +768,25 @@ const stopClock = () => {
   clockIntervalId = null;
 }
 
+// Live singer cards: where they sit and what they show come from the settings, which
+// can change while the screen is up. scLayout is set once the sockets are wired.
+const SINGER_CARD_DEFAULTS = {
+  position: "right", x: 50, y: 50, scale: 0.8, hide_note: false, hide_meter: false,
+};
+const singerCardConfig = () => ({ ...SINGER_CARD_DEFAULTS, ...(PikaraokeConfig.singerCards || {}) });
+let relayoutSingerCards = () => {};
+const singerCardPreference = (key) => (v) => {
+  PikaraokeConfig.singerCards = { ...(PikaraokeConfig.singerCards || {}), [key]: v };
+  relayoutSingerCards();
+};
+
 const PREFERENCE_EFFECTS = {
+  singer_cards_position:   singerCardPreference("position"),
+  singer_cards_x:          singerCardPreference("x"),
+  singer_cards_y:          singerCardPreference("y"),
+  singer_cards_scale:      singerCardPreference("scale"),
+  singer_cards_hide_note:  singerCardPreference("hide_note"),
+  singer_cards_hide_meter: singerCardPreference("hide_meter"),
   disable_bg_video:    (v) => { PikaraokeConfig.disableBgVideo = v; applyBackgroundMediaState(); },
   disable_bg_music:    (v) => { PikaraokeConfig.disableBgMusic = v; applyBackgroundMediaState(); },
   disable_score:       (v) => { PikaraokeConfig.disableScore = v; },
@@ -965,25 +988,67 @@ const setupSocketEvents = () => {
     if (layer) layer.innerHTML = "";
   });
 
-  // ---- Live singer cards (right edge, stacked, one per phone with its mic on) ----
-  const SC_H = 84, SC_GAP = 10, SC_STALE_MS = 4500;
+  // ---- Live singer cards: one per phone with its mic on, placed by the settings ----
+  const SC_W = 200, SC_GAP = 10, SC_MARGIN = 16, SC_STALE_MS = 4500;
   const scCards = new Map(); // id -> { el, seen, name }
+  // Where each preset sits: the group's anchor as a fraction of the free screen, and the
+  // side the cards slide in from.
+  const SC_PRESETS = {
+    "top-left":     { fx: 0,   fy: 0,   enter: [-60, 0] },
+    "top":          { fx: 0.5, fy: 0,   enter: [0, -40] },
+    "top-right":    { fx: 1,   fy: 0,   enter: [60, 0] },
+    "left":         { fx: 0,   fy: 0.5, enter: [-60, 0] },
+    "right":        { fx: 1,   fy: 0.5, enter: [60, 0] },
+    "bottom-left":  { fx: 0,   fy: 1,   enter: [-60, 0] },
+    "bottom":       { fx: 0.5, fy: 1,   enter: [0, 40] },
+    "bottom-right": { fx: 1,   fy: 1,   enter: [60, 0] },
+  };
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
   function scLayout() {
     const hud = document.getElementById("live-scoring-hud");
     if (!hud) return;
+    const cfg = singerCardConfig();
+    hud.classList.toggle("hide-note", !!cfg.hide_note);
+    hud.classList.toggle("hide-meter", !!cfg.hide_meter);
     const live = [...scCards.values()].filter((c) => !c.leaving);
     const n = live.length;
-    const total = n * SC_H + Math.max(0, n - 1) * SC_GAP;
-    // Shrink the whole stack if many singers would not fit the screen height.
-    const scale = Math.min(1, (window.innerHeight * 0.84) / Math.max(total, 1));
-    hud.style.transform = `scale(${scale})`;
+    if (!n) return;
+    const cardH = cfg.hide_meter ? 72 : 84;
+    // A row along the top or bottom edge; a column everywhere else.
+    const row = cfg.position === "top" || cfg.position === "bottom";
+    const groupW = row ? n * SC_W + (n - 1) * SC_GAP : SC_W;
+    const groupH = row ? cardH : n * cardH + (n - 1) * SC_GAP;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    // Shrink the whole group if the singers would not fit the screen.
+    const scale = Math.min(
+      clamp(Number(cfg.scale) || SINGER_CARD_DEFAULTS.scale, 0.3, 2),
+      (vw - 2 * SC_MARGIN) / groupW,
+      (vh - 2 * SC_MARGIN) / groupH
+    );
+    const w = groupW * scale, h = groupH * scale;
+    const preset = SC_PRESETS[cfg.position];
+    let x0, y0, enter;
+    if (preset) {
+      x0 = SC_MARGIN + preset.fx * (vw - 2 * SC_MARGIN - w);
+      y0 = SC_MARGIN + preset.fy * (vh - 2 * SC_MARGIN - h);
+      enter = preset.enter;
+    } else {
+      // Custom: the group's centre sits at x%, y% of the screen, kept fully visible.
+      x0 = clamp((Number(cfg.x) / 100) * vw - w / 2, 0, vw - w);
+      y0 = clamp((Number(cfg.y) / 100) * vh - h / 2, 0, vh - h);
+      enter = [0, 0];
+    }
     live.forEach((c, i) => {
-      const y = -total / 2 + i * (SC_H + SC_GAP);
-      c.el.style.setProperty("--y", y + "px");
-      c.el.style.transform = `translate(0, ${y}px)`;
+      const step = (row ? SC_W : cardH) + SC_GAP;
+      c.el.style.setProperty("--x", x0 + (row ? i * step * scale : 0) + "px");
+      c.el.style.setProperty("--y", y0 + (row ? 0 : i * step * scale) + "px");
+      c.el.style.setProperty("--s", scale);
+      c.el.style.setProperty("--enter-x", enter[0] + "px");
+      c.el.style.setProperty("--enter-y", enter[1] + "px");
     });
   }
+  relayoutSingerCards = scLayout;
 
   function scBuild(id) {
     const el = document.createElement("div");
@@ -997,7 +1062,7 @@ const setupSocketEvents = () => {
     const card = { el, seen: Date.now(), leaving: false, id };
     scCards.set(id, card);
     scLayout();
-    // Next frame: drop the entering offset so it slides in from the right.
+    // Next frame: drop the entering offset so it slides in from its edge.
     requestAnimationFrame(() => requestAnimationFrame(() => {
       el.classList.remove("is-entering");
       el.classList.add("is-in");
@@ -1017,7 +1082,7 @@ const setupSocketEvents = () => {
   }
 
   function scUpdate(list) {
-    if (!nowPlaying.now_playing) list = [];
+    if (!songIsSounding()) list = [];
     const ids = new Set();
     list.forEach((s) => {
       ids.add(s.id);
@@ -1032,7 +1097,7 @@ const setupSocketEvents = () => {
       c.el.classList.toggle("is-singing", !!s.singing);
     });
     // Phones missing from a fresh list have stopped: they leave the stack.
-    [...scCards.keys()].forEach((id) => { if (id !== "server-mic" && !ids.has(id)) scRemove(id); });
+    [...scCards.keys()].forEach((id) => { if ((id !== "server-mic" || !songIsSounding()) && !ids.has(id)) scRemove(id); });
   }
 
   socket.on("scoring_singers", (list) => {
@@ -1046,12 +1111,13 @@ const setupSocketEvents = () => {
     [...scCards.values()].forEach((c) => { if (now - c.seen > SC_STALE_MS) scRemove(c.id); });
   }, 1000);
   window.addEventListener("resize", scLayout);
+  window.__scRefresh = () => scUpdate(liveSingers);
   window.__scClear = () => [...scCards.keys()].forEach((id) => scRemove(id));
 
   // The mic plugged into the TV's computer has no phone and no name of its own:
   // it shows as one card under the name of whoever is up.
   socket.on("scoring_telemetry", (t) => {
-    if (!t || t.active_source !== "server_mic" || !nowPlaying.now_playing) return;
+    if (!t || t.active_source !== "server_mic" || !songIsSounding() || t.scoring_paused) return;
     if (!(t.is_singing || t.voiced_frames > 0)) return;
     const id = "server-mic";
     const c = scCards.get(id) || scBuild(id);

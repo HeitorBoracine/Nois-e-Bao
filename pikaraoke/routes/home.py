@@ -30,6 +30,7 @@ def home():
         admin=is_admin(),
         is_transpose_enabled=k.is_transpose_enabled,
         volume=k.volume,
+        normalize_audio=bool(k.preferences.get_or_default("normalize_audio")),
         mic_available=k.sound_manager.available,
         # Invites browsing on the idle screen: "Choose from N songs to sing".
         song_count=len(k.song_manager.songs),

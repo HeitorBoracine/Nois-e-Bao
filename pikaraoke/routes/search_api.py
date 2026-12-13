@@ -79,17 +79,8 @@ def preview(query):
     return jsonify({"stream_url": stream_url})
 
 
-@search_api_bp.route("/api/download", methods=["POST"])
-@public
-@search_api_bp.arguments(DownloadBody, location="json")
-def download(form):
-    """Queue a YouTube song via direct online streaming (default) or download it."""
-    k = get_karaoke_instance()
-    song = form["song_url"]
-    user = form["song_added_by"]
-    title = form["song_title"]
-    queue = form.get("queue", False)
-
+def queue_youtube_song(k, song: str, user: str, title: str, queue: bool):
+    """Queue a YouTube song by streaming it (default) or hand it to the download worker."""
     stream_online = False
     if queue and hasattr(k, "preferences") and k.preferences is not None:
         pref_val = k.preferences.get_or_default("stream_online_mode")
@@ -125,6 +116,20 @@ def download(form):
     k.download_manager.queue_download(song, queue, user, title)
 
     return jsonify({"status": "ok", "mode": "download"})
+
+
+@search_api_bp.route("/api/download", methods=["POST"])
+@public
+@search_api_bp.arguments(DownloadBody, location="json")
+def download(form):
+    """Queue a YouTube song via direct online streaming (default) or download it."""
+    return queue_youtube_song(
+        get_karaoke_instance(),
+        form["song_url"],
+        form["song_added_by"],
+        form["song_title"],
+        form.get("queue", False),
+    )
 
 
 @search_api_bp.route("/api/search/more", methods=["GET"])

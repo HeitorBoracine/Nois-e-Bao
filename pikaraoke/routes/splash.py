@@ -11,6 +11,7 @@ from pikaraoke.karaoke import Karaoke
 from pikaraoke.lib.auth import public
 from pikaraoke.lib.background_video import video_choices
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name
+from pikaraoke.lib.preference_manager import SINGER_CARD_PREFERENCES
 from pikaraoke.lib.raspi_wifi_config import get_raspi_wifi_text
 
 _ = flask_babel.gettext
@@ -105,6 +106,10 @@ def splash():
         hide_overlay=k.hide_overlay,
         screensaver_timeout=k.screensaver_timeout,
         splash_scale=k.splash_scale,
+        singer_cards={
+            key.removeprefix("singer_cards_"): k.preferences.get_or_default(key)
+            for key in SINGER_CARD_PREFERENCES
+        },
         disable_bg_music=k.disable_bg_music,
         disable_bg_video=k.disable_bg_video,
         disable_score=k.disable_score,

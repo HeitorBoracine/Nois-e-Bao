@@ -725,6 +725,75 @@
           $(this).attr('aria-expanded', open ? 'true' : 'false').toggleClass('is-link', open).toggleClass('is-dark', !open);
       });
 
+
+      // Discover: famous karaoke songs, ten at a time. Opening the box loads the first ten;
+      // a song is only searched on YouTube when it is tapped.
+      var discoverSeed = (function() {
+          try {
+              var saved = sessionStorage.getItem('discover_seed');
+              if (saved) return parseInt(saved, 10);
+              var fresh = Math.floor(Math.random() * 1000000);
+              sessionStorage.setItem('discover_seed', fresh);
+              return fresh;
+          } catch (e) { return Math.floor(Math.random() * 1000000); }
+      })();
+      var discoverNext = 0;
+
+      function discoverLoad() {
+          var $more = $('#discover-more').addClass('is-loading');
+          $.getJSON(window.pikaraokeConfig.basePath + '/api/discover', { seed: discoverSeed, offset: discoverNext })
+              .done(function(data) {
+                  data.results.forEach(function(song) {
+                      var tag = song.group === 'br' ? 'BR' : 'INT';
+                      $('#discover-list').append(
+                          '<li class="discover-song is-flex is-align-items-center is-justify-content-space-between is-gap-2 py-2">' +
+                            '<div style="min-width: 0">' +
+                              '<div class="has-text-white discover-title" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">' + escapeHtml(song.title) + '</div>' +
+                              '<div class="is-size-7 has-text-grey-light" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">' +
+                                escapeHtml(song.artist) + ' <span class="tag is-dark is-rounded ml-1">' + tag + '</span></div>' +
+                            '</div>' +
+                            '<button type="button" class="button is-success is-small is-rounded discover-add is-flex-shrink-0" ' +
+                              'data-title="' + escapeHtml(song.title) + '" data-artist="' + escapeHtml(song.artist) + '" aria-label="Adicionar à fila">' +
+                              '<span class="icon"><i class="ph ph-plus"></i></span></button>' +
+                          '</li>');
+                  });
+                  discoverNext = data.next_offset;
+                  $more.toggle(data.has_more);
+              })
+              .fail(function() { window.showNotification('Não consegui carregar as sugestões', 'is-danger'); })
+              .always(function() { $more.removeClass('is-loading'); });
+      }
+
+      $(document).off('toggle.discover').on('toggle.discover', '#discover-box', function() {
+          if (this.open && discoverNext === 0 && $('#discover-list').children().length === 0) discoverLoad();
+      });
+      // The toggle event does not bubble, so it is bound on the element itself too.
+      $('#discover-box').off('toggle.discover').on('toggle.discover', function() {
+          if (this.open && discoverNext === 0 && $('#discover-list').children().length === 0) discoverLoad();
+      });
+      $(document).off('click.discovermore').on('click.discovermore', '#discover-more', discoverLoad);
+
+      $(document).off('click.discoveradd').on('click.discoveradd', '.discover-add', function() {
+          var $btn = $(this);
+          if ($btn.hasClass('is-loading')) return;
+          var title = $btn.data('title'), artist = $btn.data('artist');
+          resolveSinger().done(function(name) {
+              $btn.addClass('is-loading');
+              $.ajax({
+                  url: window.pikaraokeConfig.basePath + '/api/discover/queue',
+                  type: 'POST',
+                  contentType: 'application/json',
+                  data: JSON.stringify({ title: title, artist: artist, song_added_by: name })
+              }).done(function(data) {
+                  window.showNotification(data.queued === false ? (data.message || 'Não foi possível adicionar') : title + ' adicionada à fila', data.queued === false ? 'is-warning' : 'is-success');
+                  if (data.queued !== false) $btn.removeClass('is-success').addClass('is-light').prop('disabled', true).find('i').attr('class', 'ph ph-check');
+              }).fail(function(xhr) {
+                  var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Não consegui adicionar a música';
+                  window.showNotification(msg, 'is-danger');
+              }).always(function() { $btn.removeClass('is-loading'); });
+          });
+      });
+
       // Autoplay toggle and manual start
       $(document).off('change.queueautoplay').on('change.queueautoplay', '#queue-autoplay', function() {
           $.post("{{ url_for('preferences.change_preferences') }}",
@@ -875,6 +944,18 @@
 
 <table class="table is-striped" id="auto-refresh" style="margin-bottom: 30px">
 </table>
+
+<details id="discover-box" class="mb-5" style="border-radius: 14px; background: color-mix(in srgb, var(--bulma-white) 5%, transparent);">
+	<summary class="px-4 py-3 is-flex is-align-items-center is-gap-2" style="cursor: pointer; list-style: none;">
+		<span class="icon has-text-warning"><i class="ph ph-sparkle"></i></span>
+		<strong class="has-text-white">Descobrir músicas</strong>
+		<span class="is-size-7 has-text-grey-light">karaokês famosos, brasileiros e internacionais</span>
+	</summary>
+	<div class="px-4 pb-3">
+		<ul id="discover-list"></ul>
+		<button type="button" id="discover-more" class="button is-dark is-small is-fullwidth mt-2">Ver mais 10</button>
+	</div>
+</details>
 
 {% if admin %}
 {% set _q_show_lib = show_local_library if show_local_library is defined else true %}

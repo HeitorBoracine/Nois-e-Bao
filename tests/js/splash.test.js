@@ -789,3 +789,92 @@ describe("party reactions on the TV", () => {
     expect(text(".reaction-audience")).toBe("para Caio");
   });
 });
+
+describe("live singer cards", () => {
+  const card = (n = 0) => document.querySelectorAll("#live-scoring-hud .singer-card")[n];
+  const pos = (el) => [parseFloat(el.style.getPropertyValue("--x")), parseFloat(el.style.getPropertyValue("--y"))];
+  const setting = (key, value) => splash.applyPreferenceUpdate({ key, value });
+  // jsdom's window is 1024x768; at the default 0.8 size a card is 160 x 67.2.
+
+  beforeEach(() => {
+    state().nowPlaying = { now_playing: "Song" };
+    socketStub.fire("scoring_singers", []);
+    document.getElementById("live-scoring-hud").innerHTML = "";
+    setting("singer_cards_position", "right");
+    setting("singer_cards_scale", 0.8);
+    setting("singer_cards_hide_note", "False");
+    setting("singer_cards_hide_meter", "False");
+  });
+
+  it("sits on the right edge, centred, by default", () => {
+    socketStub.fire("scoring_singers", [{ id: "a", name: "Bia", note: "D3" }]);
+
+    const [x, y] = pos(card());
+    expect(x).toBeCloseTo(1024 - 16 - 160);
+    expect(y).toBeCloseTo(16 + 0.5 * (768 - 32 - 67.2));
+  });
+
+  it("shows no card while the song is paused", () => {
+    state().nowPlaying = { now_playing: "Song", is_paused: true };
+    socketStub.fire("scoring_singers", [{ id: "a", name: "Bia", note: "D3" }]);
+
+    expect(card()).toBeUndefined();
+  });
+
+  it("moves to a preset chosen in the settings", () => {
+    socketStub.fire("scoring_singers", [{ id: "a", name: "Bia" }]);
+
+    setting("singer_cards_position", "bottom-left");
+
+    const [x, y] = pos(card());
+    expect(x).toBeCloseTo(16);
+    expect(y).toBeCloseTo(768 - 16 - 67.2);
+  });
+
+  it("goes where the custom position says, centred on it", () => {
+    socketStub.fire("scoring_singers", [{ id: "a", name: "Bia" }]);
+
+    setting("singer_cards_position", "custom");
+    setting("singer_cards_x", 25);
+    setting("singer_cards_y", 50);
+
+    const [x, y] = pos(card());
+    expect(x).toBeCloseTo(0.25 * 1024 - 80);
+    expect(y).toBeCloseTo(0.5 * 768 - 33.6);
+  });
+
+  it("never leaves the screen, whatever the custom position", () => {
+    socketStub.fire("scoring_singers", [{ id: "a", name: "Bia" }]);
+
+    setting("singer_cards_position", "custom");
+    setting("singer_cards_x", 100);
+    setting("singer_cards_y", 100);
+
+    const [x, y] = pos(card());
+    expect(x).toBeCloseTo(1024 - 160);
+    expect(y).toBeCloseTo(768 - 67.2);
+  });
+
+  it("lines several singers up in a row along the top edge", () => {
+    socketStub.fire("scoring_singers", [{ id: "a", name: "Bia" }, { id: "b", name: "Caio" }]);
+
+    setting("singer_cards_position", "top");
+
+    const [x0, y0] = pos(card(0));
+    const [x1, y1] = pos(card(1));
+    expect(y0).toBeCloseTo(16);
+    expect(y1).toBeCloseTo(y0);
+    expect(x1 - x0).toBeCloseTo((200 + 10) * 0.8);
+  });
+
+  it("hides the note name and the volume bar when asked", () => {
+    socketStub.fire("scoring_singers", [{ id: "a", name: "Bia", note: "D3" }]);
+    const hud = document.getElementById("live-scoring-hud");
+
+    setting("singer_cards_hide_note", "True");
+    setting("singer_cards_hide_meter", "True");
+
+    expect(hud.classList.contains("hide-note")).toBe(true);
+    expect(hud.classList.contains("hide-meter")).toBe(true);
+  });
+});

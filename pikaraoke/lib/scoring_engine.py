@@ -612,6 +612,10 @@ class LiveScoringEngine:
         self.selected_device_id: int | None = None
         self.noise_gate_threshold: float = 0.012
         self.pitch_tolerance: float = 2.0  # semitones (forgiving party default)
+        # Whether the song is really sounding. Set by the owner of playback: a paused
+        # or absent song must neither score nor show cards, or talking between songs
+        # would move the points.
+        self.is_song_sounding: Callable[[], bool] = lambda: True
 
         # DSP helpers
         self._bandpass = BandpassFilter(sample_rate=SAMPLE_RATE)
@@ -904,6 +908,11 @@ class LiveScoringEngine:
         from the main analysis in ingest_pitch_sample().
         """
         now = time.monotonic()
+        if not self.is_song_sounding():
+            if now - self._singers_emit_at >= 0.5:
+                self._singers_emit_at = now
+                self.flush_singers()
+            return
         singing = (
             rms >= self.noise_gate_threshold and pitch_hz >= 65.0 and confidence >= 0.30
         )
@@ -1025,7 +1034,7 @@ class LiveScoringEngine:
         now = time.monotonic()
         with self._singers_lock:
             had = bool(self._singers)
-            cards = self._singers_cards_locked(now)
+            cards = [] if not self.is_song_sounding() else self._singers_cards_locked(now)
         if had:
             self._emit("scoring_singers", cards)
 
@@ -1079,8 +1088,9 @@ class LiveScoringEngine:
 
             note_name = "--"
             is_singing = False
+            sounding = self.is_song_sounding()
 
-            if not in_warmup and is_above_gate and is_voice and pitch_hz >= 65.0 and confidence >= 0.30:
+            if sounding and not in_warmup and is_above_gate and is_voice and pitch_hz >= 65.0 and confidence >= 0.30:
                 is_singing = True
                 self._silent_frames = 0
                 singer_midi = hz_to_midi(pitch_hz) - self._pitch_shift
@@ -1162,6 +1172,7 @@ class LiveScoringEngine:
                 "mode": self.mode,
                 "active_source": self._active_source,
                 "voiced_frames": self._total_voiced_frames,
+                "scoring_paused": not sounding,
             }
 
             # Throttle Socket.IO telemetry to ~7 Hz so UI stays silky smooth

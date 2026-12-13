@@ -329,6 +329,17 @@
 		// remembered across SPA page swaps (which rebuild this content), and both
 		// states' toggles and panels move together off the one flag.
 		setAdvancedOpen(isAdvancedOpen(), false);
+		$(document).off("change.normalizeaudio").on("change.normalizeaudio", ".js-normalize-audio", function () {
+			var on = $(this).is(":checked");
+			$(".js-normalize-audio").prop("checked", on);
+			$.post(window.pikaraokeConfig.basePath + "/api/change_preferences", {
+				pref: "normalize_audio",
+				val: on ? "True" : "False",
+			}).done(function (data) {
+				showNotification(data[1], data[0] ? "is-success" : "is-danger");
+			});
+		});
+
 		$(".js-show-advanced").on("click", function (e) {
 			e.preventDefault();
 			setAdvancedOpen(!isAdvancedOpen(), true);
@@ -677,7 +688,7 @@
 {# The faders icon that reveals advanced_panel, sitting inline with the transport
    rather than on its own line. Gated on the same features as the panel. #}
 {% macro advanced_toggle(pill=false) %}
-{% if is_transpose_enabled or mic_available %}
+{% if is_transpose_enabled or mic_available or admin %}
 {# MSG: Title text on the icon that reveals the key and microphone controls. #}
 {% if pill %}
 <span class="focus-audio-divider" aria-hidden="true"></span>
@@ -696,7 +707,7 @@
 {# The key + mic controls, shared by both boxes. prefix namespaces the key
    control's ids per state; gated adds the owner-start seam. #}
 {% macro advanced_panel(prefix="", gated=false) %}
-{% if is_transpose_enabled or mic_available %}
+{% if is_transpose_enabled or mic_available or admin %}
 <div class="js-advanced-panel" style="display: none">
 	<hr />
 	{% if is_transpose_enabled %}
@@ -716,6 +727,17 @@
 		</button>
 	</div>
 	{% if gated %}</div>{% endif %}
+	{% endif %}
+
+	{# Evens out loud and quiet songs. Applies from the next song that starts. #}
+	{% if admin %}
+	<label class="is-flex is-justify-content-space-between is-align-items-center mt-3">
+		<span>
+			Equalizar volume das músicas
+			<span class="is-block is-size-7 has-text-grey-light">Deixa todas no mesmo nível. Vale a partir da próxima música.</span>
+		</span>
+		<input type="checkbox" class="js-normalize-audio switch ml-4 mr-0" {% if normalize_audio %}checked{% endif %}>
+	</label>
 	{% endif %}
 
 	{# Mic volume is state-independent; class not id so both panels share the handlers. #}

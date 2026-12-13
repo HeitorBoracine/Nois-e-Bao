@@ -23,7 +23,7 @@ def title_of(path: str, *_args) -> str:
 
 def mix_for(seed: str, _proxy: str | None = None) -> list[tuple[str, str]]:
     """The seed itself, then recommendations whose ids are derived from the seed."""
-    return [(seed, "Seed")] + [(f"{seed[:5]}r{n:05d}", f"Rec {n} of {seed[:2]}") for n in range(4)]
+    return [(seed, "Seed")] + [(f"{seed[:5]}r{n:05d}", f"Rec {n} of {seed[:2]} (Karaokê)") for n in range(4)]
 
 
 def uri(video_id: str) -> str:
@@ -58,6 +58,7 @@ def suggestions(queue_manager, preferences, events, fetch):
         preferences=preferences,
         events=events,
         fetch=fetch,
+        search=lambda query: [],
         run_async=lambda func, *args: func(*args),
     )
 
@@ -224,3 +225,58 @@ def test_suggestion_titles_get_the_same_clean_up_as_search_results(suggestions, 
     suggestions.on_song_started(uri(SEED))
 
     assert unquote(queue_manager.queue[-1]["title"]) == "Ed Sheeran - Perfect"
+
+
+class _Hit:
+    def __init__(self, video_id: str, title: str) -> None:
+        self.video_id, self.title, self.channel = video_id, title, ""
+
+
+def test_a_video_that_does_not_say_karaoke_is_never_suggested(suggestions, queue_manager, fetch):
+    fetch.side_effect = lambda seed, proxy=None: [
+        (seed, "Seed"),
+        ("bbbbbbbbbbb", "Ed Sheeran - Perfect (Official Video)"),
+        ("ccccccccccc", "Ed Sheeran - Perfect (Karaoke Version)"),
+    ]
+
+    suggestions.on_song_started(uri(SEED))
+
+    assert queue_manager.queue[-1]["file"].startswith("ytstream://ccccccccccc")
+
+
+def test_non_karaoke_videos_are_suggested_when_the_option_is_on(
+    suggestions, queue_manager, fetch, preferences
+):
+    preferences.set("include_non_karaoke", "True")
+    fetch.side_effect = lambda seed, proxy=None: [
+        (seed, "Seed"),
+        ("bbbbbbbbbbb", "Ed Sheeran - Perfect (Official Video)"),
+    ]
+
+    suggestions.on_song_started(uri(SEED))
+
+    assert queue_manager.queue[-1]["file"].startswith("ytstream://bbbbbbbbbbb")
+
+
+def test_a_mix_without_karaoke_falls_back_to_a_karaoke_search(
+    queue_manager, preferences, events, fetch
+):
+    preferences.set("youtube_suggestions", "True")
+    fetch.side_effect = lambda seed, proxy=None: [(seed, "Perfect"), ("bbbbbbbbbbb", "Perfect (Official)")]
+    searched = []
+
+    def search(query):
+        searched.append(query)
+        return [_Hit("ddddddddddd", "Perfect (Karaoke Version)")]
+
+    SuggestionManager(
+        queue_manager=queue_manager,
+        preferences=preferences,
+        events=events,
+        fetch=fetch,
+        search=search,
+        run_async=lambda func, *args: func(*args),
+    ).on_song_started(uri(SEED))
+
+    assert searched == ['Perfect "karaoke"']
+    assert queue_manager.queue[-1]["file"].startswith("ytstream://ddddddddddd")

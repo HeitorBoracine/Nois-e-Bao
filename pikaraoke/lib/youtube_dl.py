@@ -309,6 +309,15 @@ def get_search_results(query: str, num_results: int = 10) -> list[SearchResult]:
         raise
 
 
+_KARAOKE_TITLE_WORDS = ("karaoke", "karaokê", "videoke", "videokê")
+
+
+def is_karaoke_title(title: str) -> bool:
+    """Whether a video title says outright that it is a karaoke version."""
+    lowered = title.lower()
+    return any(word in lowered for word in _KARAOKE_TITLE_WORDS)
+
+
 _KARAOKE_POSITIVE = (
     "karaoke",
     "karaokê",

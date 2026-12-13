@@ -14,6 +14,7 @@ from pikaraoke.lib.current_app import (
     is_admin,
 )
 from pikaraoke.lib.get_platform import is_linux, is_running_in_docker
+from pikaraoke.lib.preference_manager import SINGER_CARD_PREFERENCES
 
 _ = flask_babel.gettext
 
@@ -51,6 +52,10 @@ def settings():
         hide_overlay=k.hide_overlay,
         screensaver_timeout=k.screensaver_timeout,
         splash_scale=k.splash_scale,
+        singer_cards={
+            key.removeprefix("singer_cards_"): k.preferences.get_or_default(key)
+            for key in SINGER_CARD_PREFERENCES
+        },
         splash_delay=k.splash_delay,
         normalize_audio=k.normalize_audio,
         cdg_pixel_scaling=k.cdg_pixel_scaling,
