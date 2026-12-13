@@ -69,6 +69,7 @@ async function fetchFinalizedScore() {
     const r = await fetch(PikaraokeConfig.finalizeScoreUrl, { method: "POST" });
     if (!r.ok) return null;
     const data = await r.json();
+    if (data.show === false) return { show: false };
     if (typeof data.total_score === "number") return data;
   } catch (_e) {
     // Fallback to classic score when offline or running isolated tests
@@ -176,6 +177,8 @@ async function startScore(staticPath) {
   if (breakdownElement.length) breakdownElement.html("");
 
   const finalData = await fetchFinalizedScore();
+  // Nobody sang with a mic on: skip the show and let the next song start.
+  if (finalData && finalData.show === false) return;
   if (finalData && finalData.multi && Array.isArray(finalData.singers) && finalData.singers.length >= 2) {
     return startMultiScore(finalData, staticPath);
   }

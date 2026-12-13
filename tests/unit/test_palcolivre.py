@@ -739,3 +739,21 @@ class TestPreloadAndSeek:
             assert resp.status_code == 200
             assert resp.get_json()["position"] == 42.5
             mock_bcast.assert_called_once_with("seek", 42.5)
+
+
+def test_finalize_shows_no_score_when_nobody_sang(tmp_path):
+    from pikaraoke.lib.karaoke_database import KaraokeDatabase
+
+    db = KaraokeDatabase(str(tmp_path / "p.db"))
+    try:
+        k = MagicMock()
+        k.scoring_engine = LiveScoringEngine()
+        k.party_manager = PartyManager(db=db, emit_fn=lambda *_: None, data_dir=str(tmp_path))
+        k.playback_controller.now_playing_user = "Ana"
+        app = make_route_app(party_api_bp, [], admin=True)
+        app.config["KARAOKE_INSTANCE"] = k
+        data = app.test_client().post("/api/party/scoring/finalize").get_json()
+        assert data == {"ok": True, "show": False}
+        assert k.party_manager.get_leaderboard()["top_singers"] == []
+    finally:
+        db.close()

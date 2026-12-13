@@ -666,13 +666,14 @@ class PartyManager:
                 f"""
                 SELECT singer_name,
                        COUNT(*) AS performances,
+                       SUM(total_score) AS total_points,
                        MAX(total_score) AS best_score,
                        ROUND(AVG(total_score), 1) AS avg_score,
                        SUM(reactions_count) AS total_reactions
                 FROM performance_scores
                 {where}
                 GROUP BY LOWER(singer_name)
-                ORDER BY best_score DESC, avg_score DESC, performances DESC
+                ORDER BY total_points DESC, best_score DESC, performances DESC
                 LIMIT ?
                 """,
                 params + (limit,),

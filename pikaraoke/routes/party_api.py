@@ -397,6 +397,25 @@ def scoring_finalize():
         result["total_score"] = max(sg["total_score"] for sg in singers)
         return jsonify({"ok": True, **result, "record": None})
 
+    if len(singers) == 1:
+        # One phone sang: its own record is the result, under its own name.
+        only = singers[0]
+        singer = only["name"]
+        result.update(
+            total_score=only["total_score"],
+            mic_score=only["mic_score"],
+            audience_score=only["audience_score"],
+            reaction_bonus=only["reaction_bonus"],
+            votes_count=only["votes_count"],
+            reactions_count=only["reactions_count"],
+            max_streak=only["max_streak"],
+            grade=only["grade"],
+            used_mic=True,
+        )
+    elif not result["used_mic"]:
+        # Nobody had a mic on: no score screen, the next song just starts.
+        return jsonify({"ok": True, "show": False})
+
     youtube_id = ""
     if pc.now_playing_filename:
         if is_yt_stream_uri(pc.now_playing_filename):

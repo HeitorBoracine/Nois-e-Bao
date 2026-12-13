@@ -49,3 +49,40 @@ def test_paused_song_neither_scores_nor_shows_cards():
     engine.track_singer("a", "Ana", pitch_hz=220.0, confidence=0.9, rms=0.2)
     assert engine._total_voiced_frames == 1
     assert "a" in engine._singers
+
+
+def test_score_climbs_from_zero_instead_of_opening_mid_scale():
+    from pikaraoke.lib.scoring_engine import LiveScoringEngine
+
+    engine = LiveScoringEngine()
+    engine.start_song("p1")
+    engine.track_singer("a", "Ana", pitch_hz=220.0, confidence=0.9, rms=0.2)
+    first = engine._singers_cards_locked(__import__("time").monotonic())[0]
+    assert first["score"] <= 2 and first["live"] <= 15
+
+    for _ in range(400):
+        engine.track_singer("a", "Ana", pitch_hz=220.0, confidence=0.9, rms=0.2)
+    later = engine._singers_cards_locked(__import__("time").monotonic())[0]
+    assert later["score"] > first["score"] + 30
+
+
+def test_a_singer_who_dropped_out_early_still_gets_a_score():
+    from pikaraoke.lib.scoring_engine import LiveScoringEngine
+
+    engine = LiveScoringEngine()
+    engine.start_song("p1")
+    engine.track_singer("quit", "Caio", pitch_hz=220.0, confidence=0.9, rms=0.2)
+
+    done = engine.finalize_singers(lambda _id: (None, 0), lambda _id: (0, 0))
+    assert [s["name"] for s in done] == ["Caio"]
+
+
+def test_a_new_song_starts_every_singer_from_scratch():
+    from pikaraoke.lib.scoring_engine import LiveScoringEngine
+
+    engine = LiveScoringEngine()
+    engine.start_song("p1")
+    for _ in range(50):
+        engine.track_singer("a", "Ana", pitch_hz=220.0, confidence=0.9, rms=0.2)
+    engine.start_song("p2")
+    assert engine.finalize_singers(lambda _id: (None, 0), lambda _id: (0, 0)) == []

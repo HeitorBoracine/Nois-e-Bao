@@ -59,9 +59,9 @@
   <div class="podium-card rank-{{ loop.index }}">
     <div style="font-size: 2rem;">{% if loop.index == 1 %}🥇{% elif loop.index == 2 %}🥈{% else %}🥉{% endif %}</div>
     <div class="is-size-5 has-text-weight-bold has-text-white">{{ singer.singer_name }}</div>
-    <div class="is-size-3 has-text-warning has-text-weight-extrabold">{{ singer.best_score }} pts</div>
+    <div class="is-size-3 has-text-warning has-text-weight-extrabold">{{ singer.total_points }} pts</div>
     <div class="is-size-7 has-text-grey-light">
-      Média: {{ singer.avg_score }} · {{ singer.performances }} música(s) · 🔥 {{ singer.total_reactions }}
+      Melhor: {{ singer.best_score }} · Média: {{ singer.avg_score }} · {{ singer.performances }} música(s) · 🔥 {{ singer.total_reactions }}
     </div>
   </div>
   {% endfor %}

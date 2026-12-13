@@ -20,7 +20,6 @@ import json
 import logging
 import math
 import os
-import random
 import subprocess
 import threading
 import time
@@ -68,6 +67,19 @@ SCORING_MODES: dict[str, dict[str, str]] = {
         "description": "Afinação precisa com multiplicador de combo por notas certas em sequência.",
     },
 }
+
+# A score starts at zero and climbs as the singer keeps singing: this many analysed
+# frames (a few seconds) make the running average count in full. Only the live
+# display is eased in; the final score is the plain average of the song.
+SCORE_RAMP_FRAMES = 100
+
+
+def ramped_percent(frame_sum: float, frames: int) -> int:
+    """Running average as 0..100, eased in from zero so it never opens at a mid value."""
+    if frames <= 0:
+        return 0
+    return int(round(frame_sum / (frames + SCORE_RAMP_FRAMES) * 100))
+
 
 VIRTUAL_INPUT_NAMES = {
     "Microsoft Sound Mapper - Input",
@@ -950,7 +962,7 @@ class LiveScoringEngine:
                     clean = max(0.0, min(1.0, 1.0 - dev / (self.pitch_tolerance * 100.0 / 3.0)))
                     frame = conf_score * 0.40 + clean * conf_score * 0.30 + 0.18
                 frame = max(0.0, min(1.0, frame))
-                st["ema"] = frame if not st["ema_init"] else 0.15 * frame + 0.85 * st["ema"]
+                st["ema"] = 0.15 * frame + 0.85 * st["ema"]
                 st["ema_init"] = True
                 st["sum"] += frame
                 st["frames"] += 1
@@ -980,7 +992,7 @@ class LiveScoringEngine:
                 "id": v["id"],
                 "name": v["name"],
                 "note": v["note"],
-                "score": int(round((v["sum"] / v["frames"]) * 100)) if v["frames"] else 0,
+                "score": ramped_percent(v["sum"], v["frames"]),
                 "live": int(round(v["ema"] * 100)) if v["ema_init"] else 0,
                 "streak": v["streak"],
                 "singing": v["singing"],
@@ -989,14 +1001,16 @@ class LiveScoringEngine:
         ]
 
     def finalize_singers(self, audience_for, bonus_for) -> list[dict[str, Any]]:
-        """Final score for each phone that really sang this song (about 0.5s or more).
+        """Final score for each phone that sang at all this song, even one who dropped out.
+
+        A singer who switched the mic off early keeps the score earned while it was on.
 
         `audience_for(id)` gives (audience_score|None, votes) and `bonus_for(id)`
         gives (reaction_bonus, reactions): both already blend what was aimed at
         everyone with what was aimed at that singer.
         """
         with self._singers_lock:
-            sang = [dict(v) for v in self._singers.values() if v["frames"] >= 12]
+            sang = [dict(v) for v in self._singers.values() if v["frames"] >= 1]
         out = []
         for v in sang:
             avg = v["sum"] / v["frames"]
@@ -1128,11 +1142,8 @@ class LiveScoringEngine:
                     self._streak_count = 0
 
                 if self._song_active:
-                    if not self._ema_init:
-                        self._ema_score = frame_score
-                        self._ema_init = True
-                    else:
-                        self._ema_score = 0.15 * frame_score + 0.85 * self._ema_score
+                    self._ema_score = 0.15 * frame_score + 0.85 * self._ema_score
+                    self._ema_init = True
                     self._total_voiced_frames += 1
                     self._score_sum += frame_score
 
@@ -1151,11 +1162,7 @@ class LiveScoringEngine:
                     self._streak_count = 0
 
             live_score = int(round(self._ema_score * 100)) if self._ema_init else 0
-            overall_score = (
-                int(round((self._score_sum / self._total_voiced_frames) * 100))
-                if self._total_voiced_frames > 0
-                else 0
-            )
+            overall_score = ramped_percent(self._score_sum, self._total_voiced_frames)
 
             self._last_telemetry = {
                 "live_score": max(0, min(100, live_score)),
@@ -1302,19 +1309,10 @@ class LiveScoringEngine:
                 total = max(10, min(100, base + reaction_bonus))
             elif raw_mic_score is not None:
                 total = max(10, min(100, raw_mic_score + reaction_bonus))
-            elif audience_score is not None:
-                total = max(10, min(100, audience_score + reaction_bonus))
             else:
-                # Classic fun fallback when neither mic nor votes were used
-                total = int(math.floor((random.random() ** 0.5) * 95) + 5)
-                total = max(10, min(100, total + reaction_bonus))
+                total = max(10, min(100, (audience_score or 0) + reaction_bonus))
         else:
-            if raw_mic_score is not None:
-                total = raw_mic_score
-            elif audience_score is not None:
-                total = audience_score
-            else:
-                total = int(math.floor((random.random() ** 0.5) * 95) + 5)
+            total = raw_mic_score if raw_mic_score is not None else (audience_score or 0)
 
         return {
             "total_score": int(total),
