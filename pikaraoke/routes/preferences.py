@@ -32,6 +32,10 @@ def change_preferences(form):
         broadcast_event("preferences_update", {"key": preference, "value": val})
         if preference == "youtube_suggestions":
             k.suggestions.on_preference_changed()
+        if preference == "youtube_suggestions_count":
+            k.suggestions.on_count_changed()
+        if preference == "include_non_karaoke":
+            k.suggestions.on_karaoke_filter_changed()
         if preference in _SCORE_PHRASE_KEYS:
             broadcast_event("score_phrases_update", _get_active_score_phrases(k))
     return jsonify([success, message])

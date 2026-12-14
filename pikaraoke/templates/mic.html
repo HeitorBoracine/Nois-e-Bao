@@ -2,7 +2,6 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/mic-diagnostics.js') }}"></script>
-<script src="{{ url_for('static', filename='js/browser-mic.js') }}"></script>
 <script>
   var palcoHttpsPort = {{ https_port | tojson }};
   var unlockHoldTimer = null;
@@ -29,12 +28,14 @@
 
   function bindMicUiCallback(micInstance) {
     micInstance.onFrame = function (frame) {
+      // Below the noise gate it is the room, not a voice: show it as nothing.
+      var heard = (frame.rms || 0) >= micInstance.noiseGate;
       $("#mic-note").text(frame.note_name || "--");
       $("#mic-hz").text(frame.pitch_hz ? frame.pitch_hz + " Hz" : "Silêncio");
       $("#mic-conf").text(Math.round((frame.confidence || 0) * 100) + "%");
-      var pct = Math.min(100, Math.round((frame.rms || 0) * 500));
+      var pct = heard ? Math.min(100, Math.round(frame.rms * 500)) : 0;
       $("#mic-level-fill").css("width", pct + "%");
-      $("#mic-tuner-ring").toggleClass("is-live", frame.rms > 0.015);
+      $("#mic-tuner-ring").toggleClass("is-live", heard);
       $("#pocket-lock-note").text(frame.note_name || "--");
     };
     micInstance.onSilentChange = function (silent) {
@@ -62,6 +63,7 @@
       $("#mic-note, #pocket-lock-note").text("--");
       $("#mic-hz").text("Silêncio");
       $("#mic-conf").text("0%");
+      $("#mic-live-score, #pocket-lock-score, #mic-streak").text("0");
       $("#mic-pocket-lock-btn").hide();
       $("#mic-silent-warning").hide();
       closePocketLock();
@@ -69,6 +71,21 @@
     if (typeof window.syncTopbarMicIndicator === "function") {
       window.syncTopbarMicIndicator(isActive);
     }
+  }
+
+  // Computer only: lists the microphones Windows reports so the singer picks one.
+  // Names appear only after the browser has granted the microphone, hence the refresh on start.
+  async function refreshMicDevices() {
+    if (!PalcoBrowserMic.canChooseDevice()) return;
+    var inputs = await PalcoBrowserMic.listInputs();
+    var $select = $("#mic-device-select").empty();
+    $select.append($("<option>").val("").text("Padrão do sistema"));
+    inputs.forEach(function (device, index) {
+      $select.append($("<option>").val(device.deviceId).text(device.label || "Microfone " + (index + 1)));
+    });
+    $select.val(PalcoBrowserMic.savedDevice());
+    if ($select.val() === null) $select.val("");
+    $("#mic-device-field").show();
   }
 
   function openPocketLock() {
@@ -98,6 +115,30 @@
 
   $(function () {
     checkSecureMicContext();
+    refreshMicDevices();
+    if (PalcoBrowserMic.canChooseDevice() && !window.__palcoMicDeviceWatch) {
+      window.__palcoMicDeviceWatch = true;
+      navigator.mediaDevices.addEventListener("devicechange", function () {
+        if ($("#mic-device-select").length) refreshMicDevices();
+      });
+    }
+
+    $("#mic-device-select").on("change", async function () {
+      var mic = window.__palcoBrowserMic;
+      try {
+        if (mic && mic.active) {
+          await mic.switchDevice(this.value);
+          showNotification("Microfone trocado. Se o ruído mudou, use Calibrar Ruído.", "is-success");
+        } else {
+          PalcoBrowserMic.saveDevice(this.value);
+        }
+      } catch (err) {
+        window.__palcoBrowserMic = null;
+        setMicActiveButton(false);
+        showNotification((err && err.message) || "Não foi possível usar esse microfone.", "is-danger", 8000);
+      }
+      refreshMicDevices();
+    });
 
     // The diagnostics panel stays out of sight; open /mic?diag=1 to bring it back.
     if (new URLSearchParams(window.location.search).has("diag")) {
@@ -126,6 +167,7 @@
         await mic.start();
         window.__palcoBrowserMic = mic;
         setMicActiveButton(true);
+        refreshMicDevices();
         showNotification("Microfone ativado! Continua pontuando mesmo mudando de aba.", "is-success");
       } catch (err) {
         window.__palcoMicLastError = (err && err.name ? err.name + ": " : "") + (err && err.message ? err.message : String(err));
@@ -301,6 +343,13 @@
   <div id="mic-tuner-ring" class="mic-tuner-ring">
     <span id="mic-note" class="is-size-1 has-text-weight-extrabold has-text-success" style="line-height: 1;">--</span>
     <span id="mic-hz" class="is-size-7 has-text-grey-light mt-1">Aguardando voz</span>
+  </div>
+
+  <div id="mic-device-field" class="field mb-3" style="display: none; text-align: left;">
+    <label class="label is-size-7 has-text-grey-light" for="mic-device-select">Microfone</label>
+    <div class="control">
+      <div class="select is-fullwidth"><select id="mic-device-select"></select></div>
+    </div>
   </div>
 
   <button id="toggle-browser-mic" class="button is-success is-medium is-fullwidth mb-3">

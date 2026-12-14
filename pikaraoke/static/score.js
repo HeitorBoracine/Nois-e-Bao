@@ -113,8 +113,10 @@ function multiScoreHtml(singers, partyMode) {
       if (partyMode && sg.audience_score !== null && sg.audience_score !== undefined) bits.push(`⭐ ${sg.audience_score}`);
       if (partyMode && sg.reaction_bonus) bits.push(`🔥 ${sg.reaction_bonus > 0 ? "+" : ""}${sg.reaction_bonus}`);
       return (
-        `<div class="sm-card${i === 0 ? " is-winner" : ""}">` +
-        `<div class="sm-name">${i === 0 ? "👑 " : ""}${esc(sg.name)}</div>` +
+        // The crown is added once the numbers settle (see startMultiScore): showing it
+        // while they still spin would give the winner away.
+        `<div class="sm-card" data-rank="${i}">` +
+        `<div class="sm-name"><span class="sm-crown"></span>${esc(sg.name)}</div>` +
         `<div class="sm-val">00</div>` +
         `<div class="sm-detail">${bits.join(" · ")}</div></div>`
       );
@@ -150,6 +152,7 @@ async function startMultiScore(finalData, staticPath) {
   vals.each(function (i) {
     $(this).text(String(singers[i].total_score).padStart(2, "0"));
   });
+  multi.find('.sm-card[data-rank="0"]').addClass("is-winner").find(".sm-crown").text("👑 ");
   reviewEl.text(scoreData.review);
   launchFireworkShow(best);
   await new Promise((resolve) => {

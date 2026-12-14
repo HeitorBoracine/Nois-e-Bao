@@ -108,6 +108,8 @@ class StreamManager:
         # FileResolver of the transcode currently in flight, so the start
         # watchdog can probe whether FFmpeg is still producing segments.
         self._current_fr: FileResolver | None = None
+        # Set by abort_load() to end the wait of a song whose loading was cancelled.
+        self._abort_load = False
         # Background pre-buffered next song (instant transition between tracks!)
         self._prefetch_lock = Lock()
         self._prefetch_key: tuple[str, int] | None = None
@@ -272,6 +274,7 @@ class StreamManager:
             "complete_transcode_before_play"
         )
 
+        self._abort_load = False
         is_hls = streaming_format == "hls"
         is_remote = is_yt_stream_uri(file_path)
 
@@ -333,6 +336,9 @@ class StreamManager:
             error_message = _("Error resolving file: %s") % str(e)
             logging.error(error_message)
             return PlaybackResult(success=False, error=error_message)
+
+        if self._abort_load:  # cancelled while the video was being resolved
+            return PlaybackResult(success=False)
 
         # Set stream URL based on format
         if is_hls:
@@ -451,7 +457,7 @@ class StreamManager:
         is_buffering_complete = False
 
         # Transcoding readiness polling loop
-        while True:
+        while not self._abort_load:
             self.log_ffmpeg_output()
 
             # Check if FFmpeg has exited
@@ -597,6 +603,10 @@ class StreamManager:
         while self.ffmpeg_log.qsize() > 0:
             output = self.ffmpeg_log.get_nowait()
             logging.debug("[FFMPEG] " + output.decode("utf-8", "ignore").strip())
+
+    def abort_load(self) -> None:
+        """Make the play_file() in progress give up, whichever step of loading it is in."""
+        self._abort_load = True
 
     def kill_ffmpeg(self) -> None:
         """Terminate the running FFmpeg process gracefully.

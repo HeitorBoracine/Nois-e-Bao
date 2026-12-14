@@ -63,6 +63,8 @@ def settings():
         stream_online_mode=k.preferences.get_or_default("stream_online_mode"),
         show_library_in_stream_mode=k.preferences.get_or_default("show_library_in_stream_mode"),
         max_video_resolution=k.preferences.get_or_default("max_video_resolution"),
+        show_direct_download=k.preferences.get_or_default("show_direct_download"),
+        youtube_suggestions_count=k.preferences.get_or_default("youtube_suggestions_count"),
         complete_transcode_before_play=k.complete_transcode_before_play,
         avsync=k.avsync,
         autoplay=k.autoplay,

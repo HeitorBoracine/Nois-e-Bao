@@ -158,6 +158,7 @@ class MockPlaybackController:
     is_paused: bool = True
     is_playing: bool = False
     loading_song: dict | None = None
+    autoplay_held: bool = False
 
     def __init__(self) -> None:
         # End reasons passed to skip(), in order. Held on the instance so one

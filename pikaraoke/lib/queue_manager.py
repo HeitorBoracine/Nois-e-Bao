@@ -40,6 +40,8 @@ class QueueManager:
         persist_path: str | None = None,
     ) -> None:
         self.queue: list[dict[str, Any]] = []
+        self._playing_origin: dict[str, Any] | None = None
+        self._return_slot: tuple[str, int] | None = None
         self._preferences = preferences
         self._events = events
         self._get_now_playing_user = get_now_playing_user
@@ -170,9 +172,11 @@ class QueueManager:
         add_to_front: bool = False,
         log_action: bool = True,
         suggested: bool = False,
+        kind: str | None = None,
     ) -> list[bool | str]:
         """Add a song to the queue. Returns [success, message].
 
+        `kind` is "karaoke" or "listen" (a song only to hear), for the queue's icons.
         A suggested song is a filler picked by the system and always waits at the very
         end: a song a singer queues goes in front of it, never behind.
         """
@@ -201,6 +205,8 @@ class QueueManager:
         }
         if suggested:
             queue_item["suggested"] = True
+        if kind:
+            queue_item["kind"] = kind
         if add_to_front:
             # MSG: Message shown after the song is added to the top of the queue
             self._events.emit(
@@ -350,6 +356,24 @@ class QueueManager:
         self._events.emit("now_playing_update")
         return True
 
+    def note_position(self, song_path: str) -> None:
+        """Remember where a song sits, for restore() if its loading is cancelled."""
+        index = self._find_song_index(song_path)
+        self._return_slot = (song_path, index) if index >= 0 else None
+
+    def take(self, song_path: str) -> dict[str, Any] | None:
+        """Remove a song from the queue without announcing it, for restore() to put back."""
+        index = self._find_song_index(song_path)
+        return self.queue.pop(index) if index >= 0 else None
+
+    def restore(self, item: dict[str, Any]) -> None:
+        """Put a popped song back where it was, or at the front if it was the next one."""
+        slot, self._return_slot = self._return_slot, None
+        index = slot[1] if slot and slot[0] == item["file"] else 0
+        self.queue.insert(min(index, len(self.queue)), item)
+        self._events.emit("queue_update")
+        self._events.emit("now_playing_update")
+
     def move_to_top(self, song_path: str) -> bool:
         """Move a song to the top of the queue (index 0). Returns False if not found or already at top."""
         index = self._find_song_index(song_path)
@@ -384,9 +408,22 @@ class QueueManager:
             return None
 
         song = self.queue.pop(0)
+        # What the playing song was, for the icon on its row (it has left the queue).
+        self._playing_origin = {
+            "file": song["file"],
+            "kind": song.get("kind"),
+            "suggested": bool(song.get("suggested")),
+        }
         self._save()
         logging.info(f"Popped song from queue: {song['title']}")
         return song
+
+    def origin_of(self, song_path: str | None) -> dict[str, Any]:
+        """`kind` and `suggested` of the song that left the queue to play, if it is `song_path`."""
+        origin = self._playing_origin
+        if origin is None or origin["file"] != song_path:
+            return {"kind": None, "suggested": False}
+        return {"kind": origin["kind"], "suggested": origin["suggested"]}
 
     def get_song_user(self, song_path: str) -> str | None:
         """The singer a queued song belongs to, or None when it is not queued."""

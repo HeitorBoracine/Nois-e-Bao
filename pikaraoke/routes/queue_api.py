@@ -138,13 +138,19 @@ def _resolve_queued_song_path(k, raw_song: str) -> str:
 
 def play_queued_song_now(k, song: str) -> None:
     """Move a queued song to the head and start it, replacing whatever is playing."""
+    k.queue_manager.note_position(song)
     k.queue_manager.move_to_top(song)
     title = k.song_manager.display_name_from_path(song)
     k.events.emit("notification", f"Tocando agora: {title}", "info")
-    # Arm instant start (bypasses splash_delay and works even if autoplay is off)
-    k.playback_controller.request_start()
     if k.playback_controller.is_playing:
         k.playback_controller.skip(log_action=False)
+    # Armed after the skip, which ends the song and clears every pending start. The
+    # start bypasses splash_delay and works even if autoplay is off.
+    k.playback_controller.request_start()
+    # Show "loading" at once instead of an empty stage until the run loop gets to it.
+    head = k.queue_manager.queue[0] if k.queue_manager.queue else None
+    if head and head["file"] == song:
+        k.playback_controller.claim(song, title=head.get("title"), user=head.get("user"))
 
 
 @queue_api_bp.route("/api/queue/edit", methods=["POST"])
@@ -307,7 +313,7 @@ def play_library_song_now(form):
         result = response.get_json() if isinstance(response, Response) else None
         if result is None or result["success"][0] is not True:
             return response
-    _play_queued_song_now(k, song)
+    play_queued_song_now(k, song)
     return jsonify({"song": k.song_manager.display_name_from_path(song), "success": [True, ""]})
 
 

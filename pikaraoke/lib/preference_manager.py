@@ -40,6 +40,7 @@ class PreferenceManager:
         "disable_score": False,
         "autoplay": True,
         "youtube_suggestions": False,
+        "youtube_suggestions_count": 4,
         # Mirrors the Search page's "Include non-karaoke matches", so the suggestions
         # and the song list on the queue page follow it too.
         "include_non_karaoke": False,
@@ -68,6 +69,7 @@ class PreferenceManager:
         "stream_online_mode": True,
         "show_library_in_stream_mode": False,
         "max_video_resolution": 1080,
+        "show_direct_download": False,
         "metadata_provider": "itunes",
         "itunes_search_country": "US",
         "suggestion_name_order": "artist_title",

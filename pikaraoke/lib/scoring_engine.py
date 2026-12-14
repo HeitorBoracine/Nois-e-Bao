@@ -673,6 +673,7 @@ class LiveScoringEngine:
 
         # Per-singer live cards for the TV (one per phone with its mic on).
         self._singers: dict[str, dict[str, Any]] = {}
+        self._stopped_at: dict[str, float] = {}
         self._singers_lock = threading.Lock()
         self._singers_emit_at: float = 0.0
 
@@ -910,7 +911,9 @@ class LiveScoringEngine:
     # Per-singer live cards (several phones singing at once)
     # ------------------------------------------------------------------
 
-    SINGER_STALE_S = 4.0
+    SINGER_STALE_S = 2.0
+    # Frames already on their way when the phone said its mic was off must not bring the card back.
+    STOP_GRACE_S = 1.5
 
     def track_singer(
         self,
@@ -927,6 +930,8 @@ class LiveScoringEngine:
         from the main analysis in ingest_pitch_sample().
         """
         now = time.monotonic()
+        if now - self._stopped_at.get(singer_id, -1e9) < self.STOP_GRACE_S:
+            return
         if not self.is_song_sounding():
             if now - self._singers_emit_at >= 0.5:
                 self._singers_emit_at = now
@@ -995,6 +1000,7 @@ class LiveScoringEngine:
     def stop_singer(self, singer_id: str) -> None:
         """The phone's mic went off: drop its card now (its record stays for the final score)."""
         with self._singers_lock:
+            self._stopped_at[singer_id] = time.monotonic()
             st = self._singers.get(singer_id)
             if st is None:
                 return
@@ -1188,7 +1194,12 @@ class LiveScoringEngine:
                     self._singer_contour.clear()
                     self._streak_count = 0
 
-            live_score = int(round(self._ema_score * 100)) if self._ema_init else 0
+            # Nobody has sung for a moment: the live score is nothing, not the last note's.
+            live_score = (
+                int(round(self._ema_score * 100))
+                if self._ema_init and self._silent_frames <= 15
+                else 0
+            )
             overall_score = ramped_percent(self._score_sum, self._total_voiced_frames)
 
             self._last_telemetry = {

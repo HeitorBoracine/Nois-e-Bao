@@ -7,7 +7,7 @@ from flask import current_app, render_template, request
 from flask_smorest import Blueprint
 
 from pikaraoke.lib.auth import public
-from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name
+from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.title_formatter import batch_format_search_titles
 from pikaraoke.lib.youtube_dl import get_search_results, rank_karaoke_results
 
@@ -75,4 +75,8 @@ def search():
         library_matches=library_matches,
         stream_online_mode=stream_online_mode,
         max_video_resolution=max_video_resolution,
+        admin=is_admin(),
+        show_direct_download=bool(k.preferences.get_or_default("show_direct_download")),
+        # The host's choice, shared with the queue's suggestions: not a per-device cookie.
+        include_non_karaoke=bool(k.preferences.get_or_default("include_non_karaoke")),
     )

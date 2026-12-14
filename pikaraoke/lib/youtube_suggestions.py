@@ -8,8 +8,11 @@ versions are suggested (a title that says so), unless "include non-karaoke" is o
 
 import json
 import logging
+import re
 import subprocess
 import threading
+import unicodedata
+from urllib.parse import unquote
 from typing import Any, Callable
 
 from gevent import spawn
@@ -17,7 +20,7 @@ from gevent import spawn
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.queue_manager import QueueManager, SUGGESTION_SINGER
-from pikaraoke.lib.title_formatter import standardize_song_identity
+from pikaraoke.lib.title_formatter import clean_karaoke_title, standardize_song_identity
 from pikaraoke.lib.youtube_dl import (
     YOUTUBE_ID_PATTERN,
     _js_runtime_args,
@@ -33,6 +36,9 @@ from pikaraoke.lib.youtube_stream import (
 from pikaraoke.lib.ytdlp_binary import ytdlp_command
 
 MIX_SIZE = 25
+# Bounds of the "suggestions in the queue" setting, applied however the value arrives.
+MIN_SUGGESTIONS = 1
+MAX_SUGGESTIONS = 10
 _MIX_TIMEOUT_S = 40
 
 
@@ -85,6 +91,37 @@ def fetch_mix(video_id: str, proxy: str | None = None) -> list[tuple[str, str]]:
     return pairs
 
 
+# Words that say which version of a song a video is, not which song: dropped to compare songs.
+_VERSION_WORDS = frozenset(
+    (
+        "karaoke karaoké instrumental playback version versao official oficial video clipe "
+        "hd lyrics letra audio live vivo ao cover completo full original com with sing along "
+        "backing track tom key remastered remasterizado"
+    ).split()
+)
+
+
+def _song_tokens(title: str) -> frozenset[str]:
+    """The words that identify a song in a video title, whatever version it is."""
+    plain = unicodedata.normalize("NFKD", clean_karaoke_title(unquote(title)).lower())
+    plain = "".join(ch for ch in plain if not unicodedata.combining(ch))
+    return frozenset(re.findall(r"[a-z0-9]+", plain)) - _VERSION_WORDS
+
+
+def _same_song(a: frozenset[str], b: frozenset[str]) -> bool:
+    """Whether two titles name one song, whoever sings it or however it is labelled.
+
+    "Raimundos - Mulher de Fases" and "Mulher de Fases - Pedro e Tiago" share the song's
+    words, and only the artist differs, so most of the shorter title appearing in the other
+    is the sign.
+    """
+    if not a or not b:
+        return False
+    smaller = a if len(a) <= len(b) else b
+    shared = len(a & b)
+    return shared >= min(2, len(smaller)) and shared / len(smaller) >= 0.75
+
+
 class SuggestionManager:
     """Keeps one YouTube recommendation waiting at the end of the queue."""
 
@@ -110,11 +147,18 @@ class SuggestionManager:
         # Unused recommendations per seed video; an empty list means the Mix ran out.
         self._mixes: dict[str, list[tuple[str, str]]] = {}
         self._seen_ids: set[str] = set()
+        # The songs already queued, playing or suggested, so another version of one is not offered.
+        self._seen_songs: list[frozenset[str]] = []
         self._playing_id: str | None = None
         self._prefetching: set[str] = set()
         # Seed titles, and the seeds whose Mix ran dry of karaoke and was searched instead.
         self._titles: dict[str, str] = {}
-        self._searched: set[str] = set()
+        self._searched_listen: set[str] = set()
+        # Recommendations skipped for not being karaoke, per seed.
+        self._set_aside: dict[str, list[tuple[str, str]]] = {}
+        # How many of the next suggestions must be songs to listen to: set when the singer
+        # just allowed non-karaoke, so every waiting suggestion follows the new choice.
+        self._wants_listen = 0
         events.on("queue_update", self.ensure_suggestion)
         events.on("skip_requested", self._on_queue_cleared)
         events.on("song_ended", lambda *_: self._on_song_ended())
@@ -136,27 +180,116 @@ class SuggestionManager:
         else:
             self._queue.remove_suggested()
 
+    def on_karaoke_filter_changed(self) -> None:
+        """"Include non-karaoke" was flipped: swap the waiting suggestion for the other kind.
+
+        Switching it on turns the suggestion into a song only to listen to, switching it off
+        into a karaoke version. One with no equivalent is simply dropped for another song.
+        """
+        if not self._enabled():
+            return
+        with self._lock:
+            wants = bool(self._preferences.get_or_default("include_non_karaoke"))
+            for seed, entries in self._set_aside.items():
+                self._mixes.setdefault(seed, []).extend(entries)
+            self._set_aside.clear()
+            self._wants_listen = self._wanted() if wants else 0
+            # The swap may bring back the same song in its other version.
+            for item in self._queue.queue:
+                if item.get("suggested") and _song_tokens(item["title"]) in self._seen_songs:
+                    self._seen_songs.remove(_song_tokens(item["title"]))
+        self._queue.remove_suggested()
+        self.ensure_suggestion()
+
     def ensure_suggestion(self, *_args: Any) -> None:
         """Keep one suggestion waiting last in the queue; a waiting one is never replaced."""
         if not self._enabled():
             return
         with self._lock:
+            self._remember_songs()
             if self._busy:
                 return
+            self._drop_repeated_suggestions()
             waiting = [item for item in self._queue.queue if item.get("suggested")]
-            if waiting:
-                if not self._queue.queue[-1].get("suggested"):
-                    self._busy = True
-                    try:
-                        self._queue.move_to_bottom(waiting[0]["file"])
-                    finally:
-                        self._busy = False
+            if waiting and not all(
+                item.get("suggested") for item in self._queue.queue[-len(waiting) :]
+            ):
+                self._busy = True
+                try:
+                    for item in waiting:  # in their order, so they all end up last
+                        self._queue.move_to_bottom(item["file"])
+                finally:
+                    self._busy = False
+            if len(waiting) >= self._wanted():
                 return
-            seed = self._seed_id()
-            if seed is None or self._mixes.get(seed) == []:
-                return  # nothing to follow, or the Mix of this song has nothing left to offer
+            for seed in self._seeds():
+                # A swap to a song to listen to may still search, even when the Mix has run dry.
+                can_search_listen = bool(self._wants_listen) and seed not in self._searched_listen
+                if self._mixes.get(seed) != [] or can_search_listen or self._set_aside.get(seed):
+                    break
+            else:
+                return  # nothing to follow, or every Mix has nothing left to offer
             self._busy = True
         self._run_async(self._refresh, seed)
+
+    def _drop_repeated_suggestions(self) -> None:
+        """Remove a waiting suggestion that is a song also queued or playing, or already waiting."""
+        known = [_song_tokens(item["title"]) for item in self._queue.queue if not item.get("suggested")]
+        if self._playing_id in self._titles:
+            known.append(_song_tokens(self._titles[self._playing_id]))
+        self._busy = True  # the removals announce queue updates that land back here
+        try:
+            for item in [i for i in self._queue.queue if i.get("suggested")]:
+                tokens = _song_tokens(item["title"])
+                if any(_same_song(tokens, other) for other in known):
+                    self._queue.queue_edit(item["file"], "delete")
+                else:
+                    known.append(tokens)
+        finally:
+            self._busy = False
+
+    def _seeds(self) -> list[str]:
+        """Videos to take recommendations from, best first.
+
+        One Mix may hold too few songs to fill every suggestion, so the Mix of each waiting
+        suggestion (what YouTube would autoplay after it) and of the playing song follow.
+        """
+        waiting = [
+            parse_yt_stream_uri(item["file"])[0]
+            for item in reversed(self._queue.queue)
+            if item.get("suggested") and is_yt_stream_uri(item["file"])
+        ]
+        seeds: list[str] = []
+        for video_id in [self._seed_id(), *waiting, self._playing_id]:
+            if video_id and video_id not in seeds:
+                seeds.append(video_id)
+        return seeds
+
+    def _remember_songs(self) -> None:
+        """Note every song in the queue and the one playing: no suggestion repeats them."""
+        titles = [item["title"] for item in self._queue.queue]
+        if self._playing_id in self._titles:
+            titles.append(self._titles[self._playing_id])
+        for title in titles:
+            self._remember_song(_song_tokens(title))
+
+    def _remember_song(self, tokens: frozenset[str]) -> None:
+        if tokens and tokens not in self._seen_songs:
+            self._seen_songs.append(tokens)
+
+    def _wanted(self) -> int:
+        """How many suggestions wait at the end of the queue (the singer's setting)."""
+        count = self._preferences.get_or_default("youtube_suggestions_count")
+        return max(MIN_SUGGESTIONS, min(MAX_SUGGESTIONS, int(count)))
+
+    def on_count_changed(self) -> None:
+        """The singer changed how many suggestions to keep: drop the extra ones, or add more."""
+        if not self._enabled():
+            return
+        extra = [item for item in self._queue.queue if item.get("suggested")][self._wanted() :]
+        for item in extra:
+            self._queue.queue_edit(item["file"], "delete")
+        self.ensure_suggestion()
 
     def _enabled(self) -> bool:
         return bool(self._preferences.get_or_default("youtube_suggestions"))
@@ -203,15 +336,16 @@ class SuggestionManager:
         try:
             mix = self._fetch(video_id, self._get_proxy())
             with self._lock:
+                self._titles.update(dict(mix))
                 self._mixes.setdefault(video_id, mix)
         finally:
             with self._lock:
                 self._prefetching.discard(video_id)
 
-    def _pick_candidate(self, seed: str) -> tuple[str, str] | None:
+    def _pick_candidate(self, seed: str, strict: bool = False) -> tuple[str, str] | None:
         """Take the next unplayed, unqueued recommendation of the Mix of `seed`."""
         with self._lock:
-            if seed != self._seed_id():
+            if seed not in self._seeds():
                 return None
             candidates = self._mixes[seed]
             # The Mix starts with the seed itself, and a song still waiting in the queue
@@ -222,34 +356,88 @@ class SuggestionManager:
                 if is_yt_stream_uri(item["file"])
             }
             karaoke_only = not self._preferences.get_or_default("include_non_karaoke")
-            while candidates:
-                video_id, title = candidates.pop(0)
+            listen_first = bool(self._wants_listen) and not karaoke_only
+            fallback: tuple[str, str] | None = None
+            for entry in list(candidates):
+                video_id, title = entry
                 if video_id == seed or video_id in queued_ids or video_id in self._seen_ids:
+                    candidates.remove(entry)
+                    continue
+                tokens = _song_tokens(title)
+                if any(_same_song(tokens, seen) for seen in self._seen_songs):
+                    candidates.remove(entry)  # another version of a song already around
                     continue
                 if karaoke_only and not is_karaoke_title(title):
+                    # Not thrown away: allowing non-karaoke later brings it back.
+                    candidates.remove(entry)
+                    self._set_aside.setdefault(seed, []).append(entry)
                     continue
-                self._seen_ids.add(video_id)
-                return video_id, title
+                if listen_first and is_karaoke_title(title):
+                    # Kept for later (or for the fallback below), not thrown away.
+                    fallback = fallback or entry
+                    continue
+                return self._take(entry, candidates)
+            # `strict` is the swap to a song only to listen to: a karaoke one is no answer.
+            if fallback is not None and not strict:
+                return self._take(fallback, candidates)
         return None
 
+    def _take(self, entry: tuple[str, str], candidates: list[tuple[str, str]]) -> tuple[str, str]:
+        candidates.remove(entry)
+        self._seen_ids.add(entry[0])
+        self._remember_song(_song_tokens(entry[1]))
+        self._wants_listen = max(0, self._wants_listen - 1)
+        return entry
+
     def _search_karaoke_like(self, seed: str) -> None:
-        """The Mix had no karaoke left: look for karaoke versions similar to the seed."""
+        """The Mix had no karaoke left: find the karaoke version of a song it recommended.
+
+        The recommended song is a different one from `seed`; only its version changes.
+        """
         with self._lock:
-            title = self._titles.get(seed)
-            if not title or seed in self._searched:
+            aside = self._set_aside.get(seed)
+            if not aside:
                 return
-            self._searched.add(seed)
+            _video_id, title = aside.pop(0)
+        query = clean_karaoke_title(title)
         try:
-            found = rank_karaoke_results(self._search(f'{title} "karaoke"'), title)
+            found = rank_karaoke_results(self._search(f'{query} "karaoke"'), query)
         except Exception as exc:  # noqa: BLE001 - a suggestion is never worth an error
-            logging.warning(f"YouTube suggestions: karaoke search for {seed} failed: {exc}")
+            logging.warning(f"YouTube suggestions: karaoke search for {query} failed: {exc}")
             return
         with self._lock:
             self._mixes[seed] = [(r.video_id, r.title) for r in found if r.video_id != seed]
 
+    def _search_listen_like(self, seed: str) -> None:
+        """The Mix is all karaoke: look for the original recordings of the seed instead."""
+        with self._lock:
+            title = self._titles.get(seed)
+            if not title or seed in self._searched_listen:
+                return
+            self._searched_listen.add(seed)
+        try:
+            found = self._search(clean_karaoke_title(title))
+        except Exception as exc:  # noqa: BLE001 - a suggestion is never worth an error
+            logging.warning(f"YouTube suggestions: search for {seed} failed: {exc}")
+            return
+        with self._lock:
+            heard = [(r.video_id, r.title) for r in found if not is_karaoke_title(r.title)]
+            self._mixes[seed] = heard + self._mixes.get(seed, [])
+
     def _queue_next(self, seed: str) -> None:
-        picked = self._pick_candidate(seed)
-        if picked is None and not self._preferences.get_or_default("include_non_karaoke"):
+        wants_listen = bool(self._wants_listen) and bool(
+            self._preferences.get_or_default("include_non_karaoke")
+        )
+        picked = self._pick_candidate(seed, strict=wants_listen)
+        if picked is None and wants_listen:
+            self._search_listen_like(seed)
+            picked = self._pick_candidate(seed, strict=True)
+        if picked is None:
+            picked = self._pick_candidate(seed)
+        # Each search costs seconds, so a few songs of the Mix are tried per round.
+        for _ in range(3):
+            if picked is not None or self._preferences.get_or_default("include_non_karaoke"):
+                break
             self._search_karaoke_like(seed)
             picked = self._pick_candidate(seed)
         if picked is None:
@@ -262,6 +450,7 @@ class SuggestionManager:
             SUGGESTION_SINGER,
             log_action=False,
             suggested=True,
+            kind="karaoke" if is_karaoke_title(raw_title) else "listen",
         )
         if result[0]:
             logging.info(f"YouTube suggestion queued: {title}")

@@ -17,6 +17,9 @@
   <script src="{{  url_for('static', filename='js.cookie-3.0.5.min.js') }}"></script>
   <script src="{{  url_for('static', filename='socket.io-4.8.3.min.js') }}"></script>
   <script src="{{  url_for('static', filename='spa-navigation.js') }}"></script>
+  {# The microphone outlives page changes and is switched from the top bar on any of them. #}
+  <script src="{{  url_for('static', filename='js/browser-mic.js') }}"></script>
+  {% if dev_mode %}<script src="{{  url_for('static', filename='js/dev-reload.js') }}"></script>{% endif %}
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="{{  url_for('static', filename='bulma.min.css') }}">
   <link rel="stylesheet" href="{{  url_for('static', filename='phosphor/regular/style.css') }}">
@@ -276,8 +279,42 @@
       var active = typeof isActive === "boolean"
         ? isActive
         : Boolean(window.__palcoBrowserMic && window.__palcoBrowserMic.active);
-      $("#topbar-live-mic-btn").toggleClass("is-hidden", !active);
+      $("#topbar-live-mic-btn")
+        .toggleClass("is-on", active)
+        .attr("aria-pressed", active ? "true" : "false")
+        .attr("title", active ? "Microfone ligado — toque para desligar" : "Microfone desligado — toque para ligar")
+        .find("i").attr("class", active ? "ph ph-microphone" : "ph ph-microphone-slash");
     };
+
+    // The top bar button switches the microphone from any page. On the mic page its own
+    // button does the work (calibration, pocket lock); where the browser would refuse the
+    // microphone (plain http), the link's own target, that page, takes over.
+    $(document).off("click.topbarmic").on("click.topbarmic", "#topbar-live-mic-btn", async function (e) {
+      var onMicPage = window.location.pathname.replace(/\/$/, "").endsWith("/mic");
+      var host = window.location.hostname;
+      var secure = window.isSecureContext || ["localhost", "127.0.0.1", "[::1]"].indexOf(host) >= 0;
+      if (onMicPage) { e.preventDefault(); $("#toggle-browser-mic").trigger("click"); return; }
+      if (!secure || typeof PalcoBrowserMic === "undefined") return;
+      e.preventDefault();
+      var live = window.__palcoBrowserMic;
+      if (live && live.active) {
+        live.stop();
+        window.__palcoBrowserMic = null;
+        window.syncTopbarMicIndicator(false);
+        return;
+      }
+      var mic = new PalcoBrowserMic(window.socket, null);
+      try {
+        await mic.start();
+        window.__palcoBrowserMic = mic;
+        window.syncTopbarMicIndicator(true);
+        window.showNotification("Microfone ligado!", "is-success");
+      } catch (err) {
+        try { mic.stop(); } catch (_e) {}
+        window.syncTopbarMicIndicator(false);
+        window.showNotification((err && err.message) || "Não foi possível ligar o microfone.", "is-danger", 8000);
+      }
+    });
 
     // Persist this device's name and show it in the navbar. Returns whether the
     // name changed: the song list is server-rendered per singer preferences, so a
@@ -1093,10 +1130,10 @@
         </a>
 
         <div class="app-topbar-actions">
-          <a id="topbar-live-mic-btn" class="topbar-live-mic is-hidden" href="{{ url_for('party.mic') }}"
-            title="Microfone captando voz — clique para abrir" aria-label="Microfone ativo">
+          <a id="topbar-live-mic-btn" class="topbar-live-mic" href="{{ url_for('party.mic') }}"
+            title="Microfone desligado — toque para ligar" aria-label="Microfone" aria-pressed="false">
             <span class="topbar-mic-dot" aria-hidden="true"></span>
-            <i class="ph ph-microphone"></i>
+            <i class="ph ph-microphone-slash"></i>
           </a>
           <a id="current-user" class="navbar-item has-text-success js-open-identity" href="#"
             aria-label="{% trans %}Join in{% endtrans %}">
@@ -1170,7 +1207,7 @@
       <div class="app-bottom-nav-inner">
         <a id="home" data-tab="home" class="app-tab-item" href="{{ url_for('home.home') }}">
           <span class="tab-icon"><i class="ph ph-house"></i></span>
-          <span>Palco</span>
+          <span>Início</span>
         </a>
         <a id="queue" data-tab="queue" class="app-tab-item" href="{{ url_for('queue.queue') }}">
           <span class="tab-icon"><i class="ph ph-queue"></i></span>

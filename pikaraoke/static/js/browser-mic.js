@@ -140,9 +140,10 @@
     return { pitch_hz: pitchHz, confidence, rms };
   }
 
-  // Who is singing: the name set in the app, and a stable id for this device so
-  // the TV keeps one card per phone.
+  // Who is singing: the name set in the app (a computer is always the operator), and a
+  // stable id for this device so the TV keeps one card per phone.
   function singerName() {
+    if (global.PalcoBrowserMic.canChooseDevice()) return "Operador";
     try { return (global.Cookies && global.Cookies.get("user")) || ""; } catch (_e) { return ""; }
   }
   function singerId() {
@@ -159,14 +160,28 @@
   }
 
   const NOISE_GATE_KEY = "palco_mic_noise_gate";
+  const DEVICE_KEY = "palco_mic_device";
+  // Quieter than this is the room, not a voice, until the singer calibrates this device.
+  const DEFAULT_NOISE_GATE = 0.02;
 
   function loadNoiseGate() {
     try {
       const value = parseFloat(localStorage.getItem(NOISE_GATE_KEY));
-      return value > 0 ? value : 0;
+      return value > 0 ? value : DEFAULT_NOISE_GATE;
     } catch (_e) {
-      return 0;
+      return DEFAULT_NOISE_GATE;
     }
+  }
+
+  function savedDevice() {
+    try { return localStorage.getItem(DEVICE_KEY) || ""; } catch (_e) { return ""; }
+  }
+
+  function saveDevice(deviceId) {
+    try {
+      if (deviceId) localStorage.setItem(DEVICE_KEY, deviceId);
+      else localStorage.removeItem(DEVICE_KEY);
+    } catch (_e) {}
   }
 
   function saveNoiseGate(value) {
@@ -187,6 +202,8 @@
       this._keepAliveAudio = null;
       this._keepAliveUrl = null;
       this._wakeLock = null;
+      this._watchdog = null;
+      this._recovering = false;
       this._boundVisibility = null;
       this._lastEmitTs = 0;
       this.stats = {
@@ -257,17 +274,54 @@
       // 2. Automatically resume AudioContext if browser tries to suspend on tab switch / lock
       this._boundVisibility = () => {
         if (!this.active) return;
-        if (this._ctx && this._ctx.state === "suspended") {
+        if (this._ctx && this._ctx.state !== "running") {
           this._ctx.resume().catch(() => {});
         }
         if (this._keepAliveAudio && this._keepAliveAudio.paused) {
           this._keepAliveAudio.play().catch(() => {});
         }
+        // The browser drops the screen wake lock whenever the page is hidden.
+        if (document.visibilityState === "visible") this.requestWakeLock();
       };
       document.addEventListener("visibilitychange", this._boundVisibility);
+
+      // 3. Watchdog: battery savers can freeze the audio thread or kill the mic track
+      // without any event. No frames for a while means the mic is dead although the
+      // singer left it on, so wake it up, or rebuild it from scratch.
+      this._watchdog = setInterval(() => {
+        if (!this.active || this._recovering) return;
+        const track = this._stream && this._stream.getAudioTracks()[0];
+        const trackDead = !track || track.readyState === "ended";
+        const starved = performance.now() - (this.stats.lastFrameAt || this.stats.startedAt) > 3000;
+        if (!trackDead && !starved) return;
+        if (this._ctx && this._ctx.state !== "running") this._ctx.resume().catch(() => {});
+        if (this._keepAliveAudio && this._keepAliveAudio.paused) this._keepAliveAudio.play().catch(() => {});
+        if (trackDead || performance.now() - (this.stats.lastFrameAt || 0) > 8000) this._recover();
+      }, 2000);
+    }
+
+    /** Rebuilds the microphone after the system killed it, without telling the TV it stopped. */
+    async _recover() {
+      if (this._recovering) return;
+      this._recovering = true;
+      try {
+        this.stop(false);
+        await this.start();
+        this.requestWakeLock();
+      } catch (_e) {
+        // Still blocked (the phone may be locked): the next watchdog round cannot run
+        // either, so the singer is shown the mic as off.
+        this._syncGlobalIndicator();
+      } finally {
+        this._recovering = false;
+      }
     }
 
     _stopBackgroundKeepAlive() {
+      if (this._watchdog) {
+        clearInterval(this._watchdog);
+        this._watchdog = null;
+      }
       if (this._boundVisibility) {
         document.removeEventListener("visibilitychange", this._boundVisibility);
         this._boundVisibility = null;
@@ -317,8 +371,8 @@
       const res = detectYin(float32Samples, this._ctx.sampleRate, 0.65);
       if (res.rms > this.stats.maxRms) this.stats.maxRms = res.rms;
       if (this._rmsSamples) this._rmsSamples.push(res.rms);
-      // Below this device's calibrated noise level: report silence instead of a pitch.
-      if (this.noiseGate && res.rms < this.noiseGate) {
+      // Below this device's noise level: report silence instead of a pitch.
+      if (res.rms < this.noiseGate) {
         res.pitch_hz = 0;
         res.confidence = 0;
       }
@@ -352,14 +406,25 @@
         );
       }
 
-      this._stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: false,
-        },
-        video: false,
+      const audio = {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: false,
+      };
+      const wantedDevice = savedDevice();
+      if (wantedDevice) audio.deviceId = { exact: wantedDevice };
+      try {
+        this._stream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
+      } catch (err) {
+        // The chosen microphone was unplugged: fall back to the system default.
+        if (!wantedDevice || (err.name !== "OverconstrainedError" && err.name !== "NotFoundError")) throw err;
+        saveDevice("");
+        delete audio.deviceId;
+        this._stream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
+      }
+      this._stream.getAudioTracks().forEach((t) => {
+        t.onended = () => { if (this.active) this._recover(); };
       });
 
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -402,6 +467,8 @@
       this.active = true;
       this.stats.startedAt = performance.now();
       this._startBackgroundKeepAlive();
+      // A mic left on must outlive the screen timeout, or the phone sleeps and the TV loses the singer.
+      this.requestWakeLock();
       this._watchForDigitalSilence();
       this._syncGlobalIndicator();
 
@@ -467,9 +534,22 @@
       }, 1000);
     }
 
-    stop() {
+    /** Uses another microphone from now on, restarting the capture if it is running. */
+    async switchDevice(deviceId) {
+      saveDevice(deviceId);
+      if (!this.active) return;
+      this._recovering = true;
+      try {
+        this.stop(false);
+        await this.start();
+      } finally {
+        this._recovering = false;
+      }
+    }
+
+    stop(notify = true) {
       // Tell the TV at once, so this phone's card leaves instead of freezing on its last note.
-      if (this.active && this.socket && this.socket.connected) {
+      if (notify && this.active && this.socket && this.socket.connected) {
         this.socket.emit("mic_stopped", { singer_id: singerId() });
       }
       this.active = false;
@@ -504,6 +584,23 @@
       this._syncGlobalIndicator();
     }
   }
+
+  /** Only a computer offers a choice of microphone: a phone has the one it holds. */
+  PalcoBrowserMic.canChooseDevice = function () {
+    const mobile = (navigator.userAgentData && navigator.userAgentData.mobile) ||
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    return !mobile && !!(navigator.mediaDevices && navigator.mediaDevices.enumerateDevices);
+  };
+
+  /** The microphones the system reports, without Windows' duplicate "default" entries. */
+  PalcoBrowserMic.listInputs = async function () {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    return all.filter((d) => d.kind === "audioinput" && d.deviceId &&
+      d.deviceId !== "default" && d.deviceId !== "communications");
+  };
+
+  PalcoBrowserMic.savedDevice = savedDevice;
+  PalcoBrowserMic.saveDevice = saveDevice;
 
   global.PalcoBrowserMic = PalcoBrowserMic;
 })(window);

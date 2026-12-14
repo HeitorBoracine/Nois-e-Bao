@@ -1,6 +1,10 @@
 """Playback control routes for skip, pause, volume, and transpose."""
 
-from flask import jsonify
+import os
+import threading
+
+import psutil
+from flask import abort, jsonify
 from flask_smorest import Blueprint
 
 from pikaraoke.lib.current_app import broadcast_event, get_karaoke_instance
@@ -17,6 +21,55 @@ def skip():
         broadcast_event("skip", "user command")
     k.skip()
     return jsonify({"success": True})
+
+
+@controller_bp.route("/api/finish", methods=["POST"])
+def finish():
+    """End the playing song as if it had played out, so its score shows at once.
+
+    Meant for the tail of a video (credits, silence) after the singing is over.
+    """
+    k = get_karaoke_instance()
+    if k.playback_controller.is_playing:
+        broadcast_event("finish_song")
+    return jsonify({"success": True})
+
+
+def is_dev_mode() -> bool:
+    """True when started by the development launcher (iniciar_palcolivre.bat)."""
+    return os.environ.get("PALCOLIVRE_DEV") == "1"
+
+
+def _exit_for_restart() -> None:
+    # No graceful stop: it can hang. Kill the children (ffmpeg, the TV window) ourselves,
+    # since the launcher cannot reach them once this process is gone, then leave a
+    # flag file that makes the launcher start the server again (exit codes do not survive
+    # the console-script wrappers reliably).
+    for child in psutil.Process().children(recursive=True):
+        try:
+            child.kill()
+        except psutil.Error:
+            pass
+    flag = os.environ.get("PALCOLIVRE_RESTART_FLAG")
+    if flag:
+        with open(flag, "w", encoding="utf-8"):
+            pass
+    os._exit(0)
+
+
+@controller_bp.route("/api/dev/restart", methods=["POST"])
+def dev_restart():
+    """Restart the whole server (development launcher only; 404 elsewhere)."""
+    if not is_dev_mode():
+        abort(404)
+    threading.Timer(0.5, _exit_for_restart).start()
+    return jsonify({"success": True})
+
+
+@controller_bp.route("/api/cancel_loading", methods=["POST"])
+def cancel_loading():
+    """Cancel the song that is loading: it returns to the queue and the stage stays empty."""
+    return jsonify({"success": get_karaoke_instance().cancel_loading()})
 
 
 @controller_bp.route("/api/pause", methods=["POST"])

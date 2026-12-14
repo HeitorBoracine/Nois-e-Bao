@@ -872,6 +872,13 @@ const setupSocketEvents = () => {
     $(video).stop(true);
     if (video.paused) video.play().catch(() => {});
   });
+  // The singer is done and the video still has its tail to play: score it now,
+  // exactly as when the video ends by itself.
+  socket.on('finish_song', () => {
+    if (currentPlaybackId === null) return;
+    getVideoPlayer().pause();
+    endSong("complete", true);
+  });
   socket.on('skip', (reason) => {
     const video = getVideoPlayer();
     $("#now-playing").fadeOut();
@@ -989,7 +996,7 @@ const setupSocketEvents = () => {
   });
 
   // ---- Live singer cards: one per phone with its mic on, placed by the settings ----
-  const SC_W = 200, SC_GAP = 10, SC_MARGIN = 16, SC_STALE_MS = 4500;
+  const SC_W = 200, SC_GAP = 10, SC_MARGIN = 16, SC_STALE_MS = 2500;
   const scCards = new Map(); // id -> { el, seen, name }
   // Where each preset sits: the group's anchor as a fraction of the free screen, and the
   // side the cards slide in from.

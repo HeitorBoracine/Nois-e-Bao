@@ -68,4 +68,11 @@ def queue_discovered(form):
         results = [r for r in results if is_karaoke_title(r.title)]
     if not results:
         return jsonify({"status": "error", "message": "Não achei a versão karaokê"}), 404
-    return queue_youtube_song(k, results[0].url, name, f"{title} - {artist}", True)
+    return queue_youtube_song(
+        k,
+        results[0].url,
+        name,
+        f"{title} - {artist}",
+        True,
+        karaoke=is_karaoke_title(results[0].title),
+    )

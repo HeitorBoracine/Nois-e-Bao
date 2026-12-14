@@ -80,14 +80,29 @@ if (Test-Path $PikaraokeExe) {
 
 # Roda o servidor como processo filho para poder encerrar ele INTEIRO (com o ffmpeg e os
 # processos dele) ao fechar, mesmo que o Ctrl+C nao consiga parar o servidor sozinho.
-$server = Start-Process -FilePath $exe -ArgumentList $exeArgs -NoNewWindow -PassThru
-try {
-    $server.WaitForExit()
-    $exitCode = $server.ExitCode
-} finally {
-    if (-not $server.HasExited) {
-        Write-Host "Encerrando o Palco Livre..." -ForegroundColor DarkYellow
+# Modo desenvolvimento: Ctrl+F5 numa pagina do Palco Livre pede para o servidor se reiniciar
+# (ele deixa um arquivo-sinal) e este laco sobe tudo de novo, ja com o codigo atualizado.
+$env:PALCOLIVRE_DEV = "1"
+$restartFlag = Join-Path $env:TEMP "palcolivre_restart.flag"
+$env:PALCOLIVRE_RESTART_FLAG = $restartFlag
+do {
+    Remove-Item $restartFlag -ErrorAction SilentlyContinue
+    $server = Start-Process -FilePath $exe -ArgumentList $exeArgs -NoNewWindow -PassThru
+    try {
+        $server.WaitForExit()
+        $exitCode = $server.ExitCode
+    } finally {
+        if (-not $server.HasExited) {
+            Write-Host "Encerrando o Palco Livre..." -ForegroundColor DarkYellow
+        }
+        # Se o servidor ja saiu (reinicio pedido por ele), nao ha o que encerrar.
+        if (-not $server.HasExited) {
+            $ErrorActionPreference = "Continue"
+            & taskkill /PID $server.Id /T /F 2>$null | Out-Null
+            $ErrorActionPreference = "Stop"
+        }
     }
-    & taskkill /PID $server.Id /T /F 2>$null | Out-Null
-}
+    $restart = Test-Path $restartFlag
+    if ($restart) { Write-Host "Reiniciando o Palco Livre..." -ForegroundColor Yellow }
+} while ($restart)
 exit $exitCode

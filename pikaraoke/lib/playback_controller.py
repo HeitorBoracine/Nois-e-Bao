@@ -69,6 +69,10 @@ class PlaybackController:
     loading_song: dict | None = None
     # Cleared in reset_now_playing so a stale press never carries into the next song.
     start_requested: bool = False
+    # A cancelled loading leaves the song in the queue, waiting for a start, whatever autoplay says.
+    autoplay_held: bool = False
+    # Counts cancelled loadings, so a play_file() that was cancelled can tell.
+    _cancels: int = 0
     _deadline: float | None = None
     _paused_at: float | None = None
     # Start watchdog: set while play_file waits for the client to confirm a start.
@@ -137,8 +141,16 @@ class PlaybackController:
         )
 
         self.claim(file_path)
+        cancels = self._cancels
 
         result = self.stream_manager.play_file(file_path, semitones)
+
+        if cancels != self._cancels:
+            # The singer cancelled while it loaded: leave nothing of it behind.
+            self.stream_manager.kill_ffmpeg()
+            if result.stream_uid:
+                delete_stream_files(result.stream_uid)
+            return PlaybackResult(success=False)
 
         if not result.success:
             self.now_playing_filename = None
@@ -169,6 +181,11 @@ class PlaybackController:
         logging.debug("Stream is playing")
         return result
 
+    @property
+    def cancel_count(self) -> int:
+        """How many loadings were cancelled so far; a change means "do not start what you saw"."""
+        return self._cancels
+
     def claim(self, file_path: str, title: str | None = None, user: str | None = None) -> None:
         """Mark a file as the one playback owns, before any of it is read.
 
@@ -177,6 +194,7 @@ class PlaybackController:
         transcoding and gevent serves HTTP requests during those sleeps.
         """
         self.now_playing_filename = file_path
+        self.autoplay_held = False
         if title or user:
             self.loading_song = {
                 "file": file_path,
@@ -379,6 +397,24 @@ class PlaybackController:
     def request_start(self) -> None:
         """Arm the waiting song to start; the run loop pops it on the next tick."""
         self.start_requested = True
+
+    def cancel_loading(self) -> bool:
+        """Give up the song that is loading, leaving the stage empty and the queue waiting.
+
+        The loading itself winds down on its own (play_file notices and cleans up). Returns
+        False when nothing is loading.
+        """
+        if self.loading_song is None or self.is_playing:
+            return False
+        logging.info(f"Loading cancelled: {self.loading_song['title']}")
+        self._cancels += 1
+        self.stream_manager.abort_load()
+        self.loading_song = None
+        self.now_playing_filename = None
+        self.autoplay_held = True
+        self.start_requested = False
+        self.events.emit("now_playing_update")
+        return True
 
     def _hold_deadline_while_paused(self) -> None:
         """Push the deadline back by however long the song sat paused."""

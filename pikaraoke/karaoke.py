@@ -36,7 +36,7 @@ from pikaraoke.lib.party_manager import PartyManager
 from pikaraoke.lib.play_history_manager import PlayHistoryManager
 from pikaraoke.lib.playback_controller import PlaybackController
 from pikaraoke.lib.preference_manager import PreferenceManager
-from pikaraoke.lib.queue_manager import PLACEHOLDER_SINGERS, QueueManager
+from pikaraoke.lib.queue_manager import PLACEHOLDER_SINGERS, SUGGESTION_SINGER, QueueManager
 from pikaraoke.lib.scoring_engine import LiveScoringEngine
 from pikaraoke.lib.singer_manager import SingerManager, normalize_name
 from pikaraoke.lib.song_manager import SongManager
@@ -259,6 +259,8 @@ class Karaoke:
         # Held across "pop the next song and claim it", and by rename_song, so a
         # rename cannot land on a song that has left the queue but is not yet claimed.
         self._playback_lock = threading.Lock()
+        # The song popped from the queue while it loads, to put back if that is cancelled.
+        self._loading_item: dict | None = None
 
         self.generate_qr_code()
 
@@ -835,6 +837,24 @@ class Karaoke:
         self.events.emit("notification", _("Skip: %s") % cued["title"], "info")
         return self.queue_manager.queue_edit(cued["file"], "delete")
 
+    def cancel_loading(self) -> bool:
+        """Give up the song that is loading: it goes back where it was and the stage empties.
+
+        Returns False when no song is loading.
+        """
+        with self._playback_lock:
+            loading = self.playback_controller.loading_song
+            if not self.playback_controller.cancel_loading():
+                return False
+            # Not popped yet when "play now" announced it ahead of the run loop.
+            item = self._loading_item or self.queue_manager.take(loading["file"])
+            self._loading_item = None
+            if item is None:
+                return True
+        # Outside the lock: restoring announces queue updates that other handlers lock for.
+        self.queue_manager.restore(item)
+        return True
+
     def restart(self) -> bool:
         """Restart the current song, or re-cue it to wait when autoplay is off.
 
@@ -918,6 +938,9 @@ class Karaoke:
         # Get playback state from PlaybackController
         playback_state = self.playback_controller.get_now_playing()
 
+        def _real_singer(name: str | None) -> str | None:
+            return None if name == SUGGESTION_SINGER else name
+
         def _extract_yt_id(path: str | None) -> str | None:
             if not path:
                 return None
@@ -928,27 +951,44 @@ class Karaoke:
 
         loading = self.playback_controller.loading_song
         loading_payload = (
-            {**loading, "youtube_id": _extract_yt_id(loading.get("file"))}
+            {
+                **loading,
+                "youtube_id": _extract_yt_id(loading.get("file")),
+                **self.queue_manager.origin_of(loading.get("file")),
+            }
             if isinstance(loading, dict)
             else None
         )
 
         return {
             **playback_state,
+            # A suggestion has no singer: "YouTube" is only its bookkeeping name.
+            "now_playing_user": _real_singer(playback_state.get("now_playing_user")),
             "now_playing_youtube_id": _extract_yt_id(self.playback_controller.now_playing_filename),
+            **{
+                f"now_playing_{key}": value
+                for key, value in self.queue_manager.origin_of(
+                    self.playback_controller.now_playing_filename
+                ).items()
+            },
             "loading_song": loading_payload,
             "up_next": next_song["title"] if next_song else None,
-            "next_user": next_song["user"] if next_song else None,
+            "next_user": _real_singer(next_song["user"]) if next_song else None,
             # Drive the waiting-song panel: the control box when autoplay is off,
             # showing and setting the key the next song will start in.
-            "autoplay": self.preferences.get_or_default("autoplay"),
+            "autoplay": self.preferences.get_or_default("autoplay")
+            and not self.playback_controller.autoplay_held,
+            # The setting itself, which a cancelled loading does not change.
+            "autoplay_on": self.preferences.get_or_default("autoplay"),
+            # The cued song is waiting only because its loading was cancelled.
+            "load_cancelled": self.playback_controller.autoplay_held,
             "up_next_file": next_song["file"] if next_song else None,
             "up_next_transpose": next_song["semitones"] if next_song else 0,
             # The cued song's length, so the focus bar reads before it starts;
             # None until the row is filled, where the bar stays an empty track.
             "up_next_duration": self.db.get_duration(next_song["file"]) if next_song else None,
             "next_after": following_song["title"] if following_song else None,
-            "next_after_user": following_song["user"] if following_song else None,
+            "next_after_user": _real_singer(following_song["user"]) if following_song else None,
             "volume": self.volume,
             # The splash screen never reloads, so the session name rides this
             # payload rather than being rendered once at page load.
@@ -1096,12 +1136,16 @@ class Karaoke:
                 # Start next song from queue if not currently playing. With
                 # autoplay off, the head of the queue waits for a manual start.
                 autoplay = self.preferences.get_or_default("autoplay")
+                if not self.queue_manager.queue:
+                    self.playback_controller.autoplay_held = False
+                autoplay = autoplay and not self.playback_controller.autoplay_held
                 if (
                     len(self.queue_manager.queue) > 0
                     and not self.playback_controller.is_playing
                     and (autoplay or self.playback_controller.start_requested)
                 ):
                     manual_start = self.playback_controller.start_requested
+                    cancels_seen = self.playback_controller.cancel_count
                     self.reset_now_playing()
                     # Splash delay between songs, skipped for manual/Play-Now starts
                     if autoplay and not manual_start:
@@ -1114,7 +1158,12 @@ class Karaoke:
                     # Pop song before playback to avoid UI flicker. Released
                     # before play_file, which sleeps for seconds while transcoding.
                     with self._playback_lock:
+                        # A cancel since the start was decided: the head is now the next
+                        # song, which must not start in its place.
+                        if self.playback_controller.cancel_count != cancels_seen:
+                            continue
                         song = self.queue_manager.pop_next()
+                        self._loading_item = song
                         if song:
                             self.playback_controller.claim(
                                 song["file"], title=song.get("title"), user=song.get("user")
@@ -1124,6 +1173,7 @@ class Karaoke:
                     result = self.playback_controller.play_file(
                         song["file"], song["user"], song["semitones"]
                     )
+                    self._loading_item = None
 
                     # play_file() blocks only until the client connects, so this
                     # always lands before the song_ended that completes it.

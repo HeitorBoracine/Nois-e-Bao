@@ -44,6 +44,7 @@ from pikaraoke.lib.ssl_cert import build_lan_https_redirect_url, ensure_local_ce
 from pikaraoke.lib.url_prefix import BasePathMiddleware, append_base_path_to_url
 from pikaraoke.lib.youtube_dl import upgrade_youtubedl
 from pikaraoke.routes import API_BLUEPRINTS, INTERNAL_BLUEPRINTS
+from pikaraoke.routes.controller import is_dev_mode
 from pikaraoke.routes.socket_events import setup_socket_events
 
 _ = flask_babel.gettext
@@ -191,6 +192,7 @@ def inject_path_config() -> dict[str, object]:
         "stream_online_mode": stream_online_mode,
         "show_library_in_stream_mode": show_library_in_stream_mode,
         "show_local_library": show_local_library,
+        "dev_mode": is_dev_mode(),
     }
 
 

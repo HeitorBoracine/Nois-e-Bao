@@ -412,7 +412,8 @@ class TestOnlineStreamingMode:
         )
 
         assert normalize_max_resolution(1080) == 1080
-        assert normalize_max_resolution(2160) == 1080  # Never above Full HD
+        assert normalize_max_resolution(2160) == 2160
+        assert normalize_max_resolution(4320) == 2160  # Nothing taller exists on YouTube
         assert normalize_max_resolution(720) == 720
 
         sel_1080 = build_stream_format_selector(1080)
@@ -759,3 +760,25 @@ def test_finalize_shows_no_score_when_nobody_sang(tmp_path):
         assert k.party_manager.get_leaderboard()["top_singers"] == []
     finally:
         db.close()
+
+
+def test_a_suggestion_is_never_shown_as_a_singer():
+    from unittest.mock import MagicMock
+
+    from pikaraoke.karaoke import Karaoke
+    from pikaraoke.lib.queue_manager import SUGGESTION_SINGER
+
+    k = MagicMock()
+    k.queue_manager.queue = [
+        {"user": SUGGESTION_SINGER, "file": "a", "title": "A", "semitones": 0},
+        {"user": SUGGESTION_SINGER, "file": "b", "title": "B", "semitones": 0},
+    ]
+    k.playback_controller.get_now_playing.return_value = {"now_playing_user": SUGGESTION_SINGER}
+    k.playback_controller.loading_song = None
+    k.playback_controller.now_playing_filename = None
+
+    state = Karaoke.get_now_playing(k)
+
+    assert state["next_user"] is None
+    assert state["next_after_user"] is None
+    assert state["now_playing_user"] is None

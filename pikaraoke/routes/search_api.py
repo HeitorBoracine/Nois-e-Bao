@@ -55,9 +55,17 @@ class DownloadBody(Schema):
     queue = fields.Boolean(
         load_default=False, metadata={"description": "Whether to queue the song after download"}
     )
+    karaoke = fields.Boolean(
+        load_default=True,
+        metadata={"description": "Whether the result is a karaoke version (else: just to listen)"},
+    )
     play_now = fields.Boolean(
         load_default=False,
         metadata={"description": "Admin only: replace the song on stage with this one"},
+    )
+    play_next = fields.Boolean(
+        load_default=False,
+        metadata={"description": "Admin only: put the song first in the queue, ahead of the rest"},
     )
 
     @validates_schema
@@ -85,12 +93,20 @@ def preview(query):
 
 
 def queue_youtube_song(
-    k, song: str, user: str, title: str, queue: bool, play_now: bool = False
+    k,
+    song: str,
+    user: str,
+    title: str,
+    queue: bool,
+    play_now: bool = False,
+    karaoke: bool = True,
+    play_next: bool = False,
 ):
     """Queue a YouTube song by streaming it (default) or hand it to the download worker.
 
     play_now (admin only) also puts a streamed song on stage at once; a song that has
-    to be downloaded first can only be queued.
+    to be downloaded first can only be queued. play_next (admin only) moves the song to
+    the head of the queue without interrupting the one on stage.
     """
     stream_online = False
     if queue and hasattr(k, "preferences") and k.preferences is not None:
@@ -106,6 +122,8 @@ def queue_youtube_song(
                 success, message = k.queue_manager.enqueue(existing, user)
                 if success and play_now and is_admin():
                     play_queued_song_now(k, existing)
+                elif success and play_next and is_admin():
+                    k.queue_manager.move_to_top(existing)
                 return jsonify(
                     {
                         "status": "ok",
@@ -115,9 +133,13 @@ def queue_youtube_song(
                     }
                 )
             stream_uri = make_yt_stream_uri(video_id, title)
-            success, message = k.queue_manager.enqueue(stream_uri, user)
+            success, message = k.queue_manager.enqueue(
+                stream_uri, user, kind="karaoke" if karaoke else "listen"
+            )
             if success and play_now and is_admin():
                 play_queued_song_now(k, stream_uri)
+            elif success and play_next and is_admin():
+                k.queue_manager.move_to_top(stream_uri)
             return jsonify(
                 {
                     "status": "ok",
@@ -145,6 +167,8 @@ def download(form):
         form["song_title"],
         form.get("queue", False),
         form.get("play_now", False),
+        form.get("karaoke", True),
+        form.get("play_next", False),
     )
 
 
@@ -205,6 +229,7 @@ def search_more():
             "channel": r.channel,
             "duration": r.duration,
             "local_path": library_matches.get(r.video_id),
+            "karaoke": r.karaoke,
         }
         for r in fresh
     ]

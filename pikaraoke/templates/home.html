@@ -13,6 +13,12 @@
 	// bar then; a cued song has a length to show but no position, and the splash
 	// beacons its idle background video's position while one waits.
 	var npPlaying = false;
+	var pendingSkipLabel = {{ _('Skip') | tojson }};
+
+	// A suggestion has no singer (the server blanks its "YouTube" bookkeeping name).
+	function displaySinger(user) {
+		return !user || user === "YouTube" ? "Sugestão do YouTube" : user;
+	}
 	// Last position the bar drew, to tell a one-second tick from a seek or a song
 	// change (which must snap, not slide across the gap).
 	var lastBarPosition = 0;
@@ -60,6 +66,7 @@
 	// Draw the bar. No duration -> an empty track at zero (a cued or unreadable
 	// song) so it is on screen before playback; snap past a jump (seed, song change,
 	// seek), else the 1s CSS transition carries the tick.
+	var FINISH_OFFER_S = 60;
 	function renderBar(position, duration, snap) {
 		var clamped = duration ? Math.max(0, Math.min(position, duration)) : 0;
 		var ratio = duration ? clamped / duration : 0;
@@ -77,6 +84,8 @@
 		npElapsed.text(formatTime(clamped));
 		// Blank remaining until a duration is known, so the empty track reads as ready.
 		npRemaining.text(duration ? "-" + formatTime(duration - clamped) : "");
+		// Offered only in the last minute, when what is left is the tail of the video.
+		$("#finish-song").toggleClass("is-hidden", !(npPlaying && duration && duration - clamped <= FINISH_OFFER_S));
 		lastBarPosition = clamped;
 	}
 
@@ -127,7 +136,7 @@
 		$("#focus-song").toggle(!idle);
 		if (playing) {
 			var html = `<p class="is-size-4 has-text-warning mb-1">${escapeHtml(np.now_playing)}</p>
-        <p class="has-text-text mb-0"><span class="icon is-text-size mr-1"><i class="ph ph-microphone-stage" title="Current singer"></i></span>${escapeHtml(np.now_playing_user)}</p>`;
+        <p class="has-text-text mb-0"><span class="icon is-text-size mr-1"><i class="ph ph-user" title="Current singer"></i></span>${escapeHtml(displaySinger(np.now_playing_user))}</p>`;
 			if (np.now_playing_transpose != 0) {
 				html +=
 					// {# MSG: Label for display of how many semitones the song has been shifted. #}
@@ -139,13 +148,15 @@
 		} else if (loading) {
 			$("#focus-song").html(
 				`<p class="is-size-4 has-text-warning mb-1">${escapeHtml(np.loading_song.title)}</p>` +
-				`<p class="has-text-text mb-0"><span class="icon is-text-size mr-1"><i class="ph ph-spinner pl-spin"></i></span>${escapeHtml(np.loading_song.user || '')} &bull; <span class="has-text-warning">Carregando vídeo...</span></p>`
+				`<p class="has-text-text mb-0"><span class="icon is-text-size mr-1"><i class="ph ph-spinner pl-spin"></i></span>${escapeHtml(displaySinger(np.loading_song.user))} &bull; <span class="has-text-warning">Carregando vídeo...</span>` +
+				{% if admin %}`<a class="has-text-grey-light ml-2 js-cancel-loading" title="Cancelar o carregamento" aria-label="Cancelar o carregamento" style="vertical-align: middle"><i class="ph ph-x"></i></a>`{% else %}""{% endif %} +
+				`</p>`
 			);
 		} else if (pending) {
 			$("#focus-song").html(`<p class="is-size-4 has-text-warning mb-1">${escapeHtml(np.up_next)}</p>
         <p class="has-text-text mb-0">
           {# MSG: Title text for the icon marking the next person to sing. #}
-          <span class="icon is-text-size mr-1"><i class="ph ph-microphone-stage" title="{{ _('Next singer') | forceescape }}"></i></span>${escapeHtml(np.next_user)}</p>`);
+          <span class="icon is-text-size mr-1"><i class="ph ph-user" title="{{ _('Next singer') | forceescape }}"></i></span>${escapeHtml(displaySinger(np.next_user))}</p>`);
 		}
 
 		// One control set fills the slot. Through the autoplay gap the transport
@@ -153,6 +164,10 @@
 		// height and does not flash as the song changes.
 		$("#focus-playing").toggle(playing || gap).toggleClass("is-inert", gap);
 		$("#focus-pending").toggle(manualWait);
+		var cancelledWait = manualWait && !!np.load_cancelled;
+		$("#pending-cancelled-note").toggle(cancelledWait);
+		$("#pending-skip-label").text(cancelledWait ? "Remover" : pendingSkipLabel);
+		$("#pending-skip").toggleClass("is-danger is-light", cancelledWait);
 
 		// Quick actions stay visible in every state (playing, pending, or idle) so guests
 		// never lose access to Search, Library, Playlists, or Live Mic when a song starts.
@@ -181,7 +196,7 @@
 			$("#up-next").html(`<p class="mb-1">${escapeHtml(nextTitle)}</p>
         <p class="has-text-text mb-0">
           {# MSG: Title text for the icon marking the next person to sing. #}
-          <span class="icon is-text-size mr-1"><i class="ph ph-microphone-stage" title="{{ _('Next singer') | forceescape }}"></i></span>${escapeHtml(nextUser)}</p>`);
+          <span class="icon is-text-size mr-1"><i class="ph ph-user" title="{{ _('Next singer') | forceescape }}"></i></span>${escapeHtml(displaySinger(nextUser))}</p>`);
 			$("#next-song").show();
 		} else {
 			$("#next-song").hide();
@@ -436,6 +451,17 @@
 			}).done(function () {
 				$.post(window.pikaraokeConfig.basePath + "/api/skip");
 			});
+		});
+
+		// The loading line is redrawn on every update, so the click is delegated.
+		$("#focus-song").on("click", ".js-cancel-loading", function () {
+			$(this).prop("disabled", true);
+			$.post(window.pikaraokeConfig.basePath + "/api/cancel_loading");
+		});
+
+		$("#finish-song").click(function () {
+			$(this).addClass("is-hidden");
+			$.post(window.pikaraokeConfig.basePath + "/api/finish");
 		});
 
 		// Pending: the cued song has not played, so skipping just drops it from the
@@ -798,6 +824,10 @@
 						{# MSG: Title attribute on the button to skip to the next song. #}
 						<a title="{{ _('Stop current song') }}" id="skip" class="stage-transport-btn"><span class="icon is-text-size"><i class="ph ph-skip-forward"></i></span></a>
 					</div>
+					{# Appears in the last minute of the song: skips the video's tail and shows the score. #}
+					<button id="finish-song" class="button is-warning is-fullwidth mt-3 is-hidden" type="button">
+						<span class="icon"><i class="ph ph-trophy"></i></span><span>Finalizar e ver a nota</span>
+					</button>
 					<div class="focus-transport-audio">
 						<div class="focus-volume-group">
 							<span class="focus-volume-btn"><i id="vol-down" class="ph ph-speaker-low"></i></span>
@@ -824,6 +854,10 @@
 		{% if admin %}
 		<div id="focus-pending" style="display: none">
 			<div class="mt-4">
+				<p id="pending-cancelled-note" class="is-flex is-align-items-center has-text-warning mb-3" style="display: none">
+					<span class="icon mr-1"><i class="ph ph-x-circle"></i></span>
+					<span>Carregamento cancelado</span>
+				</p>
 				<div class="focus-pending-actions is-flex is-align-items-center is-justify-content-space-between">
 					<div class="buttons mb-0">
 						<div class="focus-gate" data-gate="start">
@@ -835,7 +869,7 @@
 						<div class="focus-gate" data-gate="skip">
 							{# MSG: Button that drops the waiting song without playing it. #}
 							<button id="pending-skip" class="button">
-								<span class="icon"><i class="ph ph-skip-forward"></i></span><span>{% trans %}Skip{% endtrans %}</span>
+								<span class="icon"><i class="ph ph-skip-forward"></i></span><span id="pending-skip-label">{% trans %}Skip{% endtrans %}</span>
 							</button>
 						</div>
 					</div>
@@ -886,8 +920,12 @@
 			<h3 class="subtitle is-6 has-text-warning has-text-weight-bold mb-0">
 				<span class="icon mr-1"><i class="ph ph-sparkle"></i></span> Interagir ao Vivo
 			</h3>
-			<span id="home-live-score-badge" class="tag is-success is-light is-rounded" style="display: none;">
-				🎤 <strong id="home-live-note-val">--</strong> · <strong id="home-live-score-val">0</strong> pts
+			<span id="home-live-score-badge" class="tag is-success is-light is-rounded is-family-monospace is-flex-shrink-0" style="display: none; width: 9.5rem; justify-content: center; white-space: nowrap; font-variant-numeric: tabular-nums;">
+				<span class="icon is-small mr-1"><i class="ph ph-microphone-stage"></i></span>
+				<strong id="home-live-note-val" class="has-text-centered" style="min-width: 3ch;">--</strong>
+				<span class="mx-1">·</span>
+				<strong id="home-live-score-val" class="has-text-right" style="min-width: 3ch;">0</strong>
+				<span class="ml-1">pts</span>
 			</span>
 		</div>
 

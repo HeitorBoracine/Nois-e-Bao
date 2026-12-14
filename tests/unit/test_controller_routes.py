@@ -35,3 +35,25 @@ class TestControllerRoutes:
         assert response.status_code == 200
         assert json.loads(response.data) == {"success": True}
         mock_karaoke.playback_controller.request_start.assert_called_once_with()
+
+
+class TestDevRestart:
+    """The restart route exists only under the development launcher."""
+
+    @patch("pikaraoke.routes.controller.threading.Timer")
+    def test_restart_schedules_exit_in_dev_mode(self, mock_timer, client, monkeypatch):
+        monkeypatch.setenv("PALCOLIVRE_DEV", "1")
+
+        response = client.post("/api/dev/restart")
+
+        assert response.status_code == 200
+        mock_timer.return_value.start.assert_called_once_with()
+
+    @patch("pikaraoke.routes.controller.threading.Timer")
+    def test_restart_is_not_found_outside_dev_mode(self, mock_timer, client, monkeypatch):
+        monkeypatch.delenv("PALCOLIVRE_DEV", raising=False)
+
+        response = client.post("/api/dev/restart")
+
+        assert response.status_code == 404
+        mock_timer.assert_not_called()

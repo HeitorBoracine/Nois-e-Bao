@@ -7,6 +7,7 @@ from flask_smorest import Blueprint
 
 from pikaraoke.lib.auth import public
 from pikaraoke.lib.current_app import current_singer_name, get_karaoke_instance, is_admin
+from pikaraoke.lib.queue_manager import SUGGESTION_SINGER
 from pikaraoke.lib.youtube_stream import is_yt_stream_uri, parse_yt_stream_uri
 
 party_api_bp = Blueprint("party_api", __name__)
@@ -358,7 +359,10 @@ def scoring_finalize():
     )
 
     pc = k.playback_controller
-    singer = pc.now_playing_user or "Cantor"
+    # A suggested song has no singer of its own; whoever had a mic on is credited below.
+    singer = pc.now_playing_user
+    if not singer or singer == SUGGESTION_SINGER:
+        singer = "Cantor"
     song_title = pc.now_playing or "Música"
 
     # Two or more singers had their mic on: each gets a score of their own.

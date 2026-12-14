@@ -106,3 +106,39 @@ def test_a_new_song_starts_every_singer_from_scratch():
         engine.track_singer("a", "Ana", pitch_hz=220.0, confidence=0.9, rms=0.2)
     engine.start_song("p2")
     assert engine.finalize_singers(lambda _id: (None, 0), lambda _id: (0, 0)) == []
+
+
+def test_a_late_frame_does_not_bring_back_a_card_after_the_mic_stopped():
+    from pikaraoke.lib.scoring_engine import LiveScoringEngine
+
+    engine = LiveScoringEngine()
+    engine.start_song("p1")
+    engine.track_singer("a", "Ana", pitch_hz=220.0, confidence=0.9, rms=0.2)
+    engine.stop_singer("a")
+
+    # A frame already in flight when the phone said "mic off".
+    engine.track_singer("a", "Ana", pitch_hz=220.0, confidence=0.9, rms=0.2)
+
+    assert engine._singers_cards_locked(__import__("time").monotonic()) == []
+
+
+def test_live_score_drops_to_zero_when_nobody_sings():
+    from pikaraoke.lib.scoring_engine import LiveScoringEngine
+
+    engine = LiveScoringEngine()
+    engine.start_song("p1")
+    engine._song_started_at -= 10  # past the intro warmup
+    for _ in range(10):
+        engine._baseline_rms = 0.0
+        engine._rms_history.clear()
+        sung = engine.ingest_pitch_sample(
+            pitch_hz=220.0, confidence=0.9, rms=0.2, source="browser_mic"
+        )
+    assert sung["live_score"] > 0
+
+    for _ in range(20):
+        quiet = engine.ingest_pitch_sample(
+            pitch_hz=0.0, confidence=0.0, rms=0.001, source="browser_mic"
+        )
+
+    assert quiet["live_score"] == 0

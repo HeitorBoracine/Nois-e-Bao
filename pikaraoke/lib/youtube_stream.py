@@ -35,6 +35,8 @@ from pikaraoke.lib.ytdlp_binary import ytdlp_command
 YT_STREAM_SCHEME = "ytstream://"
 ALLOWED_RESOLUTIONS = (1080, 720, 480, 360)
 DEFAULT_MAX_RESOLUTION = 1080
+# The tallest video YouTube serves. Above 1080p it has no H.264, only VP9 and AV1.
+MAX_SUPPORTED_RESOLUTION = 2160
 
 _RESOLVE_TIMEOUT_S = 25
 _VERIFY_TIMEOUT_S = 6
@@ -135,7 +137,7 @@ def normalize_max_resolution(value: int | str | None) -> int:
         return DEFAULT_MAX_RESOLUTION
     if parsed <= 0:
         return DEFAULT_MAX_RESOLUTION
-    return min(parsed, 1080)
+    return min(parsed, MAX_SUPPORTED_RESOLUTION)
 
 
 def build_stream_format_selector(max_height: int = DEFAULT_MAX_RESOLUTION) -> str:

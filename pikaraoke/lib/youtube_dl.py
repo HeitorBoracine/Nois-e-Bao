@@ -26,6 +26,8 @@ class SearchResult:
     video_id: str
     channel: str
     duration: str  # formatted M:SS, not seconds
+    # Read off the raw title: cleaning the title for display drops the word "karaoke".
+    karaoke: bool = False
 
 
 def _js_runtime_args() -> list[str]:
@@ -226,7 +228,7 @@ def build_ytdl_download_command(
     # Both branches must be DASH: "mp4" selects the best pre-merged format, and YouTube
     # refuses those far more often than it refuses the separate streams.
     if max_height is not None:
-        height = max(144, min(int(max_height), 1080))
+        height = max(144, min(int(max_height), 2160))
     else:
         height = 1080 if high_quality else 720
     # The capped fallback matters because -S sorts on resolution: without it, a video with
@@ -302,7 +304,16 @@ def get_search_results(query: str, num_results: int = 10) -> list[SearchResult]:
             if isinstance(duration_raw, (int, float)):
                 seconds = int(duration_raw)
                 duration_str = f"{seconds // 60}:{seconds % 60:02d}"
-            results.append(SearchResult(j["title"], j["url"], j["id"], channel, duration_str))
+            results.append(
+                SearchResult(
+                    j["title"],
+                    j["url"],
+                    j["id"],
+                    channel,
+                    duration_str,
+                    is_karaoke_title(j["title"]),
+                )
+            )
         return results
     except subprocess.CalledProcessError as e:
         logging.debug(f"Error while executing search: {e}")

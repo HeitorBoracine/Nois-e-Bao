@@ -212,7 +212,7 @@ html[data-theme="dark"] body:not(.is-splash-page) {
   left: 0;
   right: 0;
   z-index: 36;
-  background: rgba(11, 14, 24, 0.97);
+  background: #0b0e18;
   border-top: 1px solid var(--pl-border-strong);
   padding: 6px 6px calc(8px + env(safe-area-inset-bottom));
   transform: translate3d(0, 0, 0);
@@ -1856,6 +1856,19 @@ html[data-theme="dark"] body:not(.is-splash-page) {
 
 .topbar-live-mic:hover {
   background: rgba(34, 197, 94, 0.24);
+}
+
+/* Off: a quiet grey pill, no dot. On (above): green with the pulsing dot. */
+.topbar-live-mic:not(.is-on) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--pl-muted) !important;
+}
+.topbar-live-mic:not(.is-on):hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.topbar-live-mic:not(.is-on) .topbar-mic-dot {
+  display: none;
 }
 
 .topbar-live-mic:active {

@@ -119,7 +119,7 @@
   // "Play now" option lives in its row menu, shown from the same state.
   window.queuePage_syncAutoplayToggle = function(np) {
     if (!isAdmin) return;
-    $('#queue-autoplay').prop('checked', !np || np.autoplay !== false);
+    $('#queue-autoplay').prop('checked', !np || np.autoplay_on !== false);
   };
 
   window.initSortable = function() {
@@ -144,13 +144,10 @@
           onEnd: function (evt) {
              if (evt.oldIndex === evt.newIndex) return;
 
-             // Calculate offset: if now-playing or loading row exists, DOM indices are offset by 1
-             var np = window.queuePageState.nowPlaying;
-             var offset = (np && (np.now_playing || np.loading_song)) ? 1 : 0;
-
-             // Convert DOM indices to queue array indices
-             var oldQueueIndex = evt.oldIndex - offset;
-             var newQueueIndex = evt.newIndex - offset;
+             // The labelled breaks and the song on stage are rows too (disabled-sort): the
+             // queue position is the place among the song rows, and data-index the old one.
+             var oldQueueIndex = parseInt($(evt.item).attr('data-index'), 10);
+             var newQueueIndex = $('#auto-refresh tbody tr:not(.disabled-sort)').index(evt.item) + queueHeldOffset;
 
              // Track file for highlight after refresh
              var movedFile = $(evt.item).find('.queue-song-options-btn').data('file');
@@ -190,7 +187,7 @@
       ? '{{ url_for("static", filename="images/now-playing.gif") }}'
       : '{{ url_for("static", filename="images/now-playing.png") }}';
 
-    var html = '<tr class="disabled-sort has-background-dark queue-now-row">';
+    var html = '<tr class="disabled-sort has-background-dark queue-now-row ' + queueOrigin({ kind: np.now_playing_kind, suggested: np.now_playing_suggested }) + '">';
     html += '<td class="has-text-centered">';
     html += '<img class="now-playing-eq" src="' + iconSrc + '" alt="Now Playing">';
     html += '</td>';
@@ -201,7 +198,7 @@
     html += renderQueueThumb(np.now_playing_youtube_id);
     html += '<div class="queue-song-info">';
     html += '<div class="queue-song-title has-text-white">' + escapeHtml(np.now_playing) + '</div>';
-    html += '<div class="queue-song-singer"><i class="ph ph-microphone-stage"></i> ' + escapeHtml(np.now_playing_user) + '</div>';
+    html += '<div class="queue-song-singer"><i class="ph ph-user"></i> ' + escapeHtml(displaySinger(np.now_playing_user)) + '</div>';
     html += '</div></div></td>';
 
     if (isAdmin) {
@@ -214,9 +211,14 @@
     return html;
   }
 
+  // A suggestion has no singer (the server blanks its "YouTube" bookkeeping name).
+  function displaySinger(user) {
+    return !user || user === "YouTube" ? "Sugestão do YouTube" : user;
+  }
+
   // Generate loading row HTML (instant feedback while yt-dlp/FFmpeg buffers 1080p stream)
   function generateLoadingRow(loading) {
-    var html = '<tr class="disabled-sort has-background-dark queue-now-row">';
+    var html = '<tr class="disabled-sort has-background-dark queue-now-row ' + queueOrigin(loading) + '">';
     html += '<td class="has-text-centered">';
     html += '<span class="icon has-text-warning"><i class="ph ph-spinner queue-spin"></i></span>';
     html += '</td>';
@@ -226,16 +228,41 @@
     html += renderQueueThumb(loading.youtube_id);
     html += '<div class="queue-song-info">';
     html += '<div class="queue-song-title has-text-warning">' + escapeHtml(loading.title) + '</div>';
-    html += '<div class="queue-song-singer"><i class="ph ph-microphone-stage"></i> ' + escapeHtml(loading.user) + ' &bull; <span class="has-text-warning">Carregando...</span></div>';
+    html += '<div class="queue-song-singer"><i class="ph ph-user"></i> ' + escapeHtml(displaySinger(loading.user)) + ' &bull; <span class="has-text-warning">Carregando...</span></div>';
     html += '</div></div></td>';
 
     if (isAdmin) {
-      html += '<td></td>';
+      html += '<td class="has-text-right">';
+      html += '<a class="has-text-grey-light row-options-btn js-queue-cancel-loading" title="Cancelar o carregamento">';
+      html += '<span class="icon"><i class="ph ph-x"></i></span></a>';
+      html += '</td>';
     }
     html += '</tr>';
     return html;
   }
 
+
+  // The song whose loading was cancelled: it waits on stage, parked, until the operator
+  // starts or removes it. Same state the Início tab shows with its Iniciar / Remover.
+  function generateCancelledRow(item) {
+    var html = '<tr class="disabled-sort has-background-dark queue-now-row ' + queueOrigin(item) + '">';
+    html += '<td class="has-text-centered"><span class="icon has-text-warning"><i class="ph ph-x-circle"></i></span></td>';
+    html += '<td' + (isAdmin ? ' colspan="2"' : '') + '>';
+    html += '<div class="queue-song-cell">';
+    html += renderQueueThumb(item.youtube_id);
+    html += '<div class="queue-song-info">';
+    html += '<div class="queue-song-title has-text-warning">' + escapeHtml(item.title) + '</div>';
+    html += '<div class="queue-song-singer"><i class="ph ph-user"></i> ' + escapeHtml(displaySinger(item.suggested ? "" : item.user)) + ' &bull; <span class="has-text-warning">Carregamento cancelado</span></div>';
+    html += '</div></div></td>';
+    if (isAdmin) {
+      html += '<td class="has-text-right">';
+      html += '<a class="has-text-grey-light row-options-btn js-queue-start-cancelled mr-2" title="Iniciar" aria-label="Iniciar"><span class="icon"><i class="ph ph-play"></i></span></a>';
+      html += '<a class="has-text-grey-light js-queue-remove-cancelled" title="Remover da fila" aria-label="Remover da fila" style="position: relative; left: -0.75rem"><span class="icon"><i class="ph ph-x"></i></span></a>';
+      html += '</td>';
+    }
+    html += '</tr>';
+    return html;
+  }
 
   // yt-dlp's status is the machine state; these are what a person reads. Only the
   // phases that report a number carry one: the merge holds a full bar with no
@@ -446,12 +473,22 @@
   });
 
 
+  // What a song is, told by a bar on the row's left edge (see .queue-origin-* below):
+  // yellow karaoke, blue only to listen, red a suggestion from YouTube. A suggestion also
+  // carries a faint tint of the first two, so the four cases read at a glance.
+  function queueOrigin(e) {
+    var kind = e && e.kind === "listen" ? "listen" : "karaoke";
+    return (e && e.suggested ? "queue-origin-suggested " : "") + "queue-origin-" + kind;
+  }
+
   // Generate queue row HTML
   function generateQueueRow(e, index) {
-    var html = '<tr data-index="' + index + '"' + (e.suggested ? ' class="queue-suggested"' : '') + '>';
-    html += '<td class="has-text-centered">' + (index + 1) + '</td>';
+    var html = '<tr data-index="' + index + '" class="' + queueOrigin(e) + '">';
+    html += '<td class="has-text-centered">' + (index + 1 - queueHeldOffset) + '</td>';
 
-    if (isAdmin) {
+    if (isAdmin && e.suggested && queueSuggestedCount < 2) {
+      html += '<td></td>';  // a lone suggestion stays last: nothing to reorder it with
+    } else if (isAdmin) {
       html += '<td class="drag-handle has-text-centered" style="cursor: grab; touch-action: none;" title="{{ _("Drag to reorder") | forceescape }}">';
       html += '<span class="icon"><i class="ph ph-dots-six-vertical has-text-grey-light"></i></span>';
       html += '</td>';
@@ -461,15 +498,8 @@
     html += '<div class="queue-song-cell">';
     html += renderQueueThumb(e.youtube_id);
     html += '<div class="queue-song-info">';
-    if (isAdmin) {
-      // Tapping the title plays the song now, same as "Play now" in the row menu.
-      html += '<div class="queue-song-title is-clickable queue-song-play" data-file="' + escape(e.file) + '" title="Tocar agora">' + escapeHtml(e.title) + '</div>';
-    } else {
-      html += '<div class="queue-song-title">' + escapeHtml(e.title) + '</div>';
-    }
-    if (e.suggested) {
-      html += '<div class="queue-song-singer"><span class="tag is-info is-light is-rounded" title="{{ _("YouTube suggestion") | forceescape }}"><i class="ph ph-youtube-logo mr-1"></i>{{ _("Suggestion") | forceescape }}</span></div>';
-    } else {
+    html += '<div class="queue-song-title">' + escapeHtml(e.title) + '</div>';
+    if (!e.suggested) {
       html += '<div class="queue-song-singer"><i class="ph ph-user"></i> ' + escapeHtml(e.user) + '</div>';
     }
     html += '</div></div></td>';
@@ -483,6 +513,20 @@
 
     html += '</tr>';
     return html;
+  }
+
+  var queueSuggestedCount = 0;
+  // 1 while the head of the queue is shown on stage as a cancelled loading: the numbered
+  // list then starts at the second entry.
+  var queueHeldOffset = 0;
+
+  function queueSectionRow(labelHtml, colSpan, extraClass) {
+    return '<tr class="disabled-sort queue-section-row ' + (extraClass || '') + '"><td colspan="' + colSpan + '">' +
+           '<span class="queue-section-label">' + labelHtml + '</span></td></tr>';
+  }
+
+  function queueEmptyRow(text, colSpan) {
+    return '<tr class="disabled-sort"><td colspan="' + colSpan + '"><p class="has-text-grey">' + text + '</p></td></tr>';
   }
 
   window.queuePage_generateHTML = function() {
@@ -499,19 +543,40 @@
     var np = window.queuePageState.nowPlaying;
     var colSpan = isAdmin ? 4 : 2;
 
+    var heldHead = np && np.load_cancelled && !np.now_playing && !np.loading_song &&
+                   queue.length > 0 && queue[0].file === np.up_next_file ? queue[0] : null;
+    queueHeldOffset = heldHead ? 1 : 0;
+
+    // The two sections always show, so the page keeps its shape as songs come and go.
+    html += queueSectionRow('<i class="ph ph-play-circle"></i> Tocando', colSpan);
     if (np && np.now_playing) {
       html += generateNowPlayingRow(np);
     } else if (np && np.loading_song) {
       html += generateLoadingRow(np.loading_song);
+    } else if (heldHead) {
+      html += generateCancelledRow(heldHead);
+    } else {
+      html += queueEmptyRow('Nenhuma música tocando agora', colSpan);
     }
 
+    html += queueSectionRow('<i class="ph ph-queue"></i> Fila', colSpan);
+    var hasWaitingSinger = queue.some(function(e, i) { return !e.suggested && i >= queueHeldOffset; });
+    if (!hasWaitingSinger) {
+      html += queueEmptyRow('{{ _("The queue is empty") | forceescape }}', colSpan);
+    }
     if (queue.length > 0) {
+      var suggestionsShown = false;
+      queueSuggestedCount = queue.filter(function(e, i) { return e.suggested && i >= queueHeldOffset; }).length;
       queue.forEach(function(e, index) {
+        if (index < queueHeldOffset) return;
+        // Labelled break (never dragged over: disabled-sort): the suggestions, which
+        // always wait at the end, as a list of their own.
+        if (e.suggested && !suggestionsShown) {
+          suggestionsShown = true;
+          html += queueSectionRow('<i class="ph ph-youtube-logo queue-section-youtube"></i> Sugestões do YouTube &ndash; ' + (e.kind === "listen" ? 'Músicas' : 'Karaokê'), colSpan, 'is-suggestions');
+        }
         html += generateQueueRow(e, index);
       });
-    } else if (!np || (!np.now_playing && !np.loading_song)) {
-      // Only show empty message if nothing is playing/loading AND queue is empty
-      html += '<tr><td colspan="' + colSpan + '"><p class="has-text-warning">{{ _("The queue is empty") | forceescape }}</p></td></tr>';
     }
 
     html += "</tbody>";
@@ -712,11 +777,6 @@
           openSongOptions(index, file, title, user, ytid, this);
       });
 
-      $(document).off('click.queueplay').on('click.queueplay', '.queue-song-play', function() {
-          window.currentSongOptions.file = decodeURIComponent($(this).data('file'));
-          window.executeQueueAction('play_now');
-      });
-
       // Now-playing options button
       $(document).off('click.npopts').on('click.npopts', '.now-playing-options-btn', function(e) {
           e.preventDefault();
@@ -729,6 +789,15 @@
               { pref: "youtube_suggestions", val: this.checked ? "True" : "False" });
       });
 
+      $(document).off('click.startcancelled').on('click.startcancelled', '.js-queue-start-cancelled', function() {
+          $.post(window.pikaraokeConfig.basePath + "/api/play");
+      });
+      $(document).off('click.removecancelled').on('click.removecancelled', '.js-queue-remove-cancelled', function() {
+          $.post(window.pikaraokeConfig.basePath + "/api/skip");
+      });
+      $(document).off('click.cancelloading').on('click.cancelloading', '.js-queue-cancel-loading', function() {
+        $.post(window.pikaraokeConfig.basePath + '/api/cancel_loading');
+      });
       $(document).off('click.queueinfo').on('click.queueinfo', '#queue-options-info', function() {
           var open = $('#queue-options-help').hasClass('is-hidden');
           $('#queue-options-help').toggleClass('is-hidden', !open);
@@ -749,37 +818,47 @@
       })();
       var discoverNext = 0;
 
+      var discoverLoading = false;
+
       function discoverLoad() {
+          if (discoverLoading) return;
+          discoverLoading = true;
+          var first = discoverNext === 0;
           var $more = $('#discover-more').addClass('is-loading');
+          if (first) $('#discover-list').html(new Array(5).join('<li class="discover-song is-skeleton"><span class="discover-avatar"></span><div class="discover-text"><div class="discover-title"></div><div class="discover-artist"></div></div></li>'));
           $.getJSON(window.pikaraokeConfig.basePath + '/api/discover', { seed: discoverSeed, offset: discoverNext })
               .done(function(data) {
+                  if (first) $('#discover-list').empty();
                   data.results.forEach(function(song) {
-                      var tag = song.group === 'br' ? 'BR' : 'INT';
+                      var isBr = song.group === 'br';
                       $('#discover-list').append(
-                          '<li class="discover-song is-flex is-align-items-center is-justify-content-space-between is-gap-2 py-2">' +
-                            '<div style="min-width: 0">' +
-                              '<div class="has-text-white discover-title" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">' + escapeHtml(song.title) + '</div>' +
-                              '<div class="is-size-7 has-text-grey-light" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">' +
-                                escapeHtml(song.artist) + ' <span class="tag is-dark is-rounded ml-1">' + tag + '</span></div>' +
+                          '<li class="discover-song">' +
+                            '<span class="discover-avatar ' + (isBr ? 'is-br' : 'is-int') + '">' + (isBr ? 'BR' : 'INT') + '</span>' +
+                            '<div class="discover-text">' +
+                              '<div class="discover-title">' + escapeHtml(song.title) + '</div>' +
+                              '<div class="discover-artist">' + escapeHtml(song.artist) + '</div>' +
                             '</div>' +
-                            '<button type="button" class="button is-success is-small is-rounded discover-add is-flex-shrink-0" ' +
+                            '<button type="button" class="button is-success is-rounded discover-add" ' +
                               'data-title="' + escapeHtml(song.title) + '" data-artist="' + escapeHtml(song.artist) + '" aria-label="Adicionar à fila">' +
                               '<span class="icon"><i class="ph ph-plus"></i></span></button>' +
                           '</li>');
                   });
                   discoverNext = data.next_offset;
-                  $more.toggle(data.has_more);
+                  $more.toggleClass('is-hidden', !data.has_more);
               })
-              .fail(function() { window.showNotification('Não consegui carregar as sugestões', 'is-danger'); })
-              .always(function() { $more.removeClass('is-loading'); });
+              .fail(function() {
+                  if (first) $('#discover-list').empty();
+                  window.showNotification('Não consegui carregar as sugestões', 'is-danger');
+              })
+              .always(function() { discoverLoading = false; $more.removeClass('is-loading'); });
       }
 
-      $(document).off('toggle.discover').on('toggle.discover', '#discover-box', function() {
-          if (this.open && discoverNext === 0 && $('#discover-list').children().length === 0) discoverLoad();
-      });
-      // The toggle event does not bubble, so it is bound on the element itself too.
-      $('#discover-box').off('toggle.discover').on('toggle.discover', function() {
-          if (this.open && discoverNext === 0 && $('#discover-list').children().length === 0) discoverLoad();
+      // Opens and closes with a height animation (a <details> cannot animate its closing).
+      $(document).off('click.discovertoggle').on('click.discovertoggle', '#discover-toggle', function() {
+          var open = !$('#discover-box').hasClass('is-open');
+          $('#discover-box').toggleClass('is-open', open);
+          $(this).attr('aria-expanded', open ? 'true' : 'false');
+          if (open && discoverNext === 0) discoverLoad();
       });
       $(document).off('click.discovermore').on('click.discovermore', '#discover-more', discoverLoad);
 
@@ -788,7 +867,8 @@
           if ($btn.hasClass('is-loading')) return;
           var title = $btn.data('title'), artist = $btn.data('artist');
           resolveSinger().done(function(name) {
-              $btn.addClass('is-loading');
+              // The plus gives way to the spinner instead of showing through it.
+              $btn.addClass('is-loading').find('.icon').addClass('is-invisible');
               $.ajax({
                   url: window.pikaraokeConfig.basePath + '/api/discover/queue',
                   type: 'POST',
@@ -800,7 +880,7 @@
               }).fail(function(xhr) {
                   var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Não consegui adicionar a música';
                   window.showNotification(msg, 'is-danger');
-              }).always(function() { $btn.removeClass('is-loading'); });
+              }).always(function() { $btn.removeClass('is-loading').find('.icon').removeClass('is-invisible'); });
           });
       });
 
@@ -843,6 +923,12 @@
 	#auto-refresh tr.queue-now-row > td {
 		border-bottom: 2px solid rgba(255, 209, 102, 0.35) !important;
 	}
+	/* The options column is too narrow for a margin, which would spill over to the right,
+	   so the three dots and the cancel cross are moved off the edge instead. */
+	#auto-refresh .row-options-btn {
+		position: relative;
+		left: -0.75rem;
+	}
 	.queue-song-cell {
 		display: flex;
 		align-items: center;
@@ -878,14 +964,147 @@
 		color: #f1f5f9;
 		overflow-wrap: anywhere;
 	}
-	/* A song the system picked from YouTube's recommendations, not one a singer asked for:
-	   a dashed accent on the left edge, plus the "YouTube suggestion" tag in the singer line. */
-	#auto-refresh tr.queue-suggested > td:first-child {
-		border-left: 3px dashed var(--bulma-info);
+	/* Descobrir músicas: a card with a headline, then one tile per song. */
+	#discover-box {
+		border-radius: 1rem;
+		border: 1px solid var(--bulma-border-weak);
+		background: linear-gradient(135deg,
+			color-mix(in srgb, var(--bulma-warning) 14%, transparent),
+			color-mix(in srgb, var(--bulma-link) 10%, transparent));
+		overflow: hidden;
 	}
-	#auto-refresh tr.queue-suggested {
-		background: color-mix(in srgb, var(--bulma-info) 7%, transparent);
+	#discover-toggle {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		width: 100%;
+		padding: 0.8rem 1rem;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
 	}
+	.discover-collapse {
+		display: grid;
+		grid-template-rows: 0fr;
+		transition: grid-template-rows 0.3s ease;
+	}
+	#discover-box.is-open .discover-collapse { grid-template-rows: 1fr; }
+	.discover-collapse-inner { overflow: hidden; min-height: 0; }
+	#discover-more {
+		width: 100%;
+		max-width: 100%;
+		margin: 0.6rem 0 0;
+		box-sizing: border-box;
+	}
+	.discover-song.is-skeleton .discover-avatar,
+	.discover-song.is-skeleton .discover-title,
+	.discover-song.is-skeleton .discover-artist {
+		background: color-mix(in srgb, var(--bulma-white) 10%, transparent);
+		border-radius: 0.4rem;
+		animation: discoverPulse 1.2s ease-in-out infinite;
+	}
+	.discover-song.is-skeleton .discover-title { height: 1rem; width: 70%; }
+	.discover-song.is-skeleton .discover-artist { height: 0.7rem; width: 40%; margin-top: 0.4rem; }
+	@keyframes discoverPulse { 50% { opacity: 0.4; } }
+	.discover-badge {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		width: 2.4rem;
+		height: 2.4rem;
+		border-radius: 50%;
+		font-size: 1.25rem;
+		color: var(--bulma-warning-invert);
+		background: var(--bulma-warning);
+	}
+	.discover-head {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-width: 0;
+		line-height: 1.25;
+	}
+	.discover-head strong { color: var(--bulma-text-strong); }
+	.discover-head small { color: var(--bulma-text-weak); }
+	.discover-caret { transition: transform 0.2s ease; }
+	#discover-box.is-open .discover-caret { transform: rotate(180deg); }
+	.discover-body { padding: 0 0.75rem 0.85rem; }
+	.discover-song {
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		margin-top: 0.5rem;
+		padding: 0.55rem 0.65rem;
+		border-radius: 0.75rem;
+		background: color-mix(in srgb, var(--bulma-white) 6%, transparent);
+	}
+	.discover-avatar {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		width: 2.4rem;
+		height: 2.4rem;
+		border-radius: 50%;
+		font-size: 0.7rem;
+		font-weight: 700;
+		color: var(--bulma-white);
+	}
+	.discover-avatar.is-br { background: var(--bulma-success); }
+	.discover-avatar.is-int { background: var(--bulma-link); }
+	.discover-text { flex: 1; min-width: 0; }
+	.discover-title {
+		font-weight: 600;
+		line-height: 1.25;
+		color: var(--bulma-text-strong);
+		overflow-wrap: anywhere;
+	}
+	.discover-artist {
+		font-size: 0.8rem;
+		color: var(--bulma-text-weak);
+	}
+	.button.discover-add { flex-shrink: 0; width: 2.4rem; height: 2.4rem; padding: 0; }
+	/* The number, handle and thumbnail stay centred on the row whatever its height. */
+	#auto-refresh td {
+		vertical-align: middle;
+	}
+	/* The !important beats the app shell's rule that sets every table cell's border colour.
+	   What a song is, as a bar on the row's left edge: yellow karaoke, blue only to listen,
+	   red a suggestion from YouTube. */
+	#auto-refresh tr.queue-origin-karaoke > td:first-child { border-left: 4px solid var(--bulma-warning) !important; }
+	#auto-refresh tr.queue-origin-listen > td:first-child { border-left: 4px solid var(--bulma-info) !important; }
+	#auto-refresh tr.queue-origin-suggested > td:first-child { border-left-color: var(--bulma-danger) !important; }
+
+	/* One background for every row, the one of the song on stage: the bar is what tells
+	   them apart. */
+	#auto-refresh {
+		--bulma-table-cell-background-color: var(--bulma-dark);
+		--bulma-table-striped-row-even-background-color: var(--bulma-dark);
+	}
+
+	/* The labelled breaks: under the song on stage ("Fila") and before the suggestions. */
+	#auto-refresh tr.queue-section-row > td {
+		padding-top: 14px !important;
+		padding-bottom: 6px !important;
+		border-top: 2px solid rgba(255, 255, 255, 0.16) !important;
+		background: transparent !important;
+	}
+	#auto-refresh tr.queue-section-row.is-suggestions > td {
+		border-top-color: color-mix(in srgb, var(--bulma-danger) 55%, transparent) !important;
+	}
+	.queue-section-label {
+		font-size: 0.72rem;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--bulma-text-weak);
+	}
+	.queue-section-label i { vertical-align: -0.1em; }
+	.queue-section-youtube { color: var(--bulma-danger); }
 
 	/* On a phone the number, handle and options columns left the title a sliver:
 	   tighter cells and a smaller thumbnail give the song its width back. */
@@ -955,17 +1174,26 @@
 <table class="table is-striped" id="auto-refresh" style="margin-bottom: 30px">
 </table>
 
-<details id="discover-box" class="mb-5" style="border-radius: 14px; background: color-mix(in srgb, var(--bulma-white) 5%, transparent);">
-	<summary class="px-4 py-3 is-flex is-align-items-center is-gap-2" style="cursor: pointer; list-style: none;">
-		<span class="icon has-text-warning"><i class="ph ph-sparkle"></i></span>
-		<strong class="has-text-white">Descobrir músicas</strong>
-		<span class="is-size-7 has-text-grey-light">karaokês famosos, brasileiros e internacionais</span>
-	</summary>
-	<div class="px-4 pb-3">
-		<ul id="discover-list"></ul>
-		<button type="button" id="discover-more" class="button is-dark is-small is-fullwidth mt-2">Ver mais 10</button>
+<div id="discover-box" class="mb-5">
+	<button type="button" id="discover-toggle" aria-expanded="false" aria-controls="discover-collapse">
+		<span class="discover-badge"><i class="ph ph-sparkle"></i></span>
+		<span class="discover-head">
+			<strong>Descobrir músicas</strong>
+			<small>Karaokês famosos, brasileiros e internacionais</small>
+		</span>
+		<i class="ph ph-caret-down discover-caret"></i>
+	</button>
+	<div id="discover-collapse" class="discover-collapse">
+		<div class="discover-collapse-inner">
+			<div class="discover-body">
+				<ul id="discover-list"></ul>
+				<button type="button" id="discover-more" class="button is-warning is-outlined is-hidden">
+					<span class="icon"><i class="ph ph-plus-circle"></i></span><span>Ver mais 10</span>
+				</button>
+			</div>
+		</div>
 	</div>
-</details>
+</div>
 
 {% if admin %}
 {% set _q_show_lib = show_local_library if show_local_library is defined else true %}
