@@ -28,6 +28,7 @@ import tempfile
 import threading
 import time
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -192,8 +193,11 @@ def _set(phase: str, message: str, progress: int | None = None, **extra: Any) ->
             _state["progress"] = progress
 
 
-def start_update() -> tuple[bool, str]:
-    """Start downloading and installing the latest release in the background."""
+def start_update(on_installed: Callable[[], None]) -> tuple[bool, str]:
+    """Start downloading and installing the latest release in the background.
+
+    `on_installed` runs once the new files are in place: the app restarts from there.
+    """
     root = install_root()
     if root is None:
         return False, "Esta instalação não pode se atualizar sozinha (instale pelo código-fonte)."
@@ -209,12 +213,12 @@ def start_update() -> tuple[bool, str]:
 
     _set("downloading", "Baixando a atualização…", 0, new_version=info["latest_version"])
     threading.Thread(
-        target=_run_update, args=(root, url, info["latest_version"]), daemon=True
+        target=_run_update, args=(root, url, info["latest_version"], on_installed), daemon=True
     ).start()
     return True, "Atualização iniciada."
 
 
-def _run_update(root: Path, url: str, version: str) -> None:
+def _run_update(root: Path, url: str, version: str, on_installed: Callable[[], None]) -> None:
     work = Path(tempfile.mkdtemp(prefix="palcolivre-update-"))
     try:
         zip_path = work / "release.zip"
@@ -240,7 +244,8 @@ def _run_update(root: Path, url: str, version: str) -> None:
 
         with _lock:
             _check_cache["value"] = None
-        _set("done", f"Atualizado para a versão {version}. Reinicie para usar a nova versão.", 100)
+        _set("restarting", f"Atualizado para a versão {version}. Reiniciando o Palco Livre…", 100)
+        on_installed()
     except Exception as exc:  # noqa: BLE001 - reported to the user, never raised to the thread
         logging.exception("Update failed")
         _set("error", f"Falha na atualização: {exc}")
@@ -384,13 +389,24 @@ _RELAUNCH_SCRIPT = (
     "cmd = json.loads(sys.argv[2])\n"
     "flags = 0\n"
     "if sys.platform == 'win32':\n"
-    "    flags = subprocess.CREATE_NEW_CONSOLE | subprocess.CREATE_NEW_PROCESS_GROUP\n"
+    "    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP\n"
     "subprocess.Popen(cmd, cwd=sys.argv[3], creationflags=flags, close_fds=True)\n"
 )
 
+_WINDOWS_LAUNCHER = Path("build_scripts") / "install" / "PalcoLivre.vbs"
+
 
 def relaunch_command() -> list[str]:
-    """The command that starts this same app again with the same arguments."""
+    """The command that starts this same app again, as if it had just been opened.
+
+    An installed copy goes through its own launcher: no console window, the same
+    environment as the shortcut, and `--fresh` makes it end every process of the old
+    run first, so the new version never meets a leftover instance.
+    """
+    root = install_root()
+    if sys.platform == "win32" and root is not None and (root / _WINDOWS_LAUNCHER).is_file():
+        wscript = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "wscript.exe"
+        return [str(wscript), "//B", "//Nologo", str(root / _WINDOWS_LAUNCHER), "--fresh"]
     return [sys.executable, "-c", "from pikaraoke.cli import main; main()", *sys.argv[1:]]
 
 

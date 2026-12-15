@@ -31,10 +31,7 @@ def _run(pid: int, ico_path: str, timeout_s: float) -> None:
     try:
         user32 = ctypes.windll.user32
         user32.LoadImageW.restype = wintypes.HANDLE
-        big = user32.LoadImageW(None, ico_path, 1, 256, 256, 0x10)  # IMAGE_ICON, LR_LOADFROMFILE
-        small = user32.LoadImageW(None, ico_path, 1, 16, 16, 0x10)
-        if not big and not small:
-            return
+        icons: dict[int, tuple[int, int]] = {}  # window DPI -> (big, small) icon handles
         # Catch the window the moment Chrome creates it (even before it is shown), so
         # the taskbar never flashes Chrome's icon: poll fast until it appears, keep
         # re-applying briefly (Chrome sets its own icon and ID while starting), then
@@ -44,8 +41,10 @@ def _run(pid: int, ico_path: str, timeout_s: float) -> None:
         while time.monotonic() < deadline:
             windows = _top_windows_of(pid)
             for hwnd in windows:
-                user32.SendMessageW(hwnd, 0x0080, 1, big)  # WM_SETICON, ICON_BIG
-                user32.SendMessageW(hwnd, 0x0080, 0, small)  # ICON_SMALL
+                big, small = _icons_for(user32, icons, ico_path, hwnd)
+                if big or small:
+                    user32.SendMessageW(hwnd, 0x0080, 1, big)  # WM_SETICON, ICON_BIG
+                    user32.SendMessageW(hwnd, 0x0080, 0, small)  # ICON_SMALL
                 _set_app_id(hwnd, AUMID)
             if windows and settled_at is None:
                 settled_at = time.monotonic()
@@ -57,6 +56,27 @@ def _run(pid: int, ico_path: str, timeout_s: float) -> None:
                 time.sleep(2.0)
     except Exception as exc:  # noqa: BLE001 - cosmetic only
         logging.debug(f"Could not set the window icon: {exc}")
+
+
+def _icons_for(user32, cache: dict[int, tuple[int, int]], ico_path: str, hwnd: int):
+    """The icon frames that fit this window's DPI exactly, so Windows never rescales one.
+
+    A single 256 px icon shrunk to the taskbar's 24-48 px, or a 16 px one stretched up,
+    is what makes a taskbar icon look soft; the .ico carries a frame for each size.
+    """
+    try:
+        dpi = int(user32.GetDpiForWindow(hwnd)) or 96
+    except (AttributeError, OSError):
+        dpi = 96
+    if dpi not in cache:
+        metrics = user32.GetSystemMetricsForDpi
+        big_px, small_px = metrics(11, dpi), metrics(49, dpi)  # SM_CXICON, SM_CXSMICON
+        load = user32.LoadImageW  # IMAGE_ICON, LR_LOADFROMFILE
+        cache[dpi] = (
+            load(None, ico_path, 1, big_px, big_px, 0x10),
+            load(None, ico_path, 1, small_px, small_px, 0x10),
+        )
+    return cache[dpi]
 
 
 def _top_windows_of(pid: int) -> list[int]:

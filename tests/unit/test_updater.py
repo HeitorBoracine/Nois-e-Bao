@@ -80,3 +80,52 @@ def test_dependencies_are_installed_without_reinstalling_the_running_project(tmp
     cmd = run.call_args.args[0]
     assert cmd[-2:] == ["Flask>=3", "psutil>=7"]
     assert "-e" not in cmd
+
+
+def _fake_install(tmp_path: Path) -> Path:
+    launcher = tmp_path / "build_scripts" / "install"
+    launcher.mkdir(parents=True)
+    (launcher / "PalcoLivre.vbs").write_text("")
+    return tmp_path
+
+
+def test_relaunch_goes_through_the_hidden_launcher_and_ends_the_old_run(tmp_path):
+    root = _fake_install(tmp_path)
+    with patch.object(updater, "install_root", return_value=root), patch.object(
+        updater.sys, "platform", "win32"
+    ):
+        cmd = updater.relaunch_command()
+
+    assert cmd[0].lower().endswith("wscript.exe")
+    assert "//B" in cmd
+    assert cmd[-2].endswith("PalcoLivre.vbs")
+    assert cmd[-1] == "--fresh"
+
+
+def test_relaunch_without_a_launcher_runs_the_entry_point(tmp_path):
+    with patch.object(updater, "install_root", return_value=tmp_path), patch.object(
+        updater.sys, "platform", "linux"
+    ):
+        cmd = updater.relaunch_command()
+
+    assert cmd[1] == "-c"
+    assert "pikaraoke.cli" in cmd[2]
+
+
+def test_installed_update_restarts_the_app_by_itself(tmp_path):
+    root = tmp_path / "root"
+    (root / "pikaraoke").mkdir(parents=True)
+    (root / "pyproject.toml").write_text("")
+    zip_path = tmp_path / "rel.zip"
+    with zipfile.ZipFile(zip_path, "w") as z:
+        z.writestr("PalcoLivre-9.9.9/pikaraoke/version.py", '__version__ = "9.9.9"\n')
+        z.writestr("PalcoLivre-9.9.9/pyproject.toml", "")
+    on_installed = patch.object(updater, "_download", side_effect=lambda url, dest: dest.write_bytes(zip_path.read_bytes()))
+    restarted: list[bool] = []
+
+    with on_installed:
+        updater._run_update(root, "https://github.com/x.zip", "9.9.9", lambda: restarted.append(True))
+
+    assert restarted == [True]
+    assert updater.get_state()["phase"] == "restarting"
+    assert (root / "pikaraoke" / "version.py").read_text().strip() == '__version__ = "9.9.9"'

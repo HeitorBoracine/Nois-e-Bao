@@ -27,7 +27,7 @@
 		// ---- Updates (host only) ----
 		(function () {
 			var base = (window.pikaraokeConfig && window.pikaraokeConfig.basePath) || "";
-			var $msg = $("#upd-msg"), $check = $("#upd-check"), $apply = $("#upd-apply"), $restart = $("#upd-restart");
+			var $msg = $("#upd-msg"), $check = $("#upd-check"), $apply = $("#upd-apply");
 			var poll = null;
 			if (!$check.length) return;
 			if (window.__updPoll) clearInterval(window.__updPoll);
@@ -58,21 +58,39 @@
 					.always(function () { busy(false); });
 			}
 
+			// The app restarts itself after installing: wait for the server to go away,
+			// then to come back, and reload onto the new version.
+			function waitForRestart() {
+				var wentDown = false, tries = 0;
+				var t = setInterval(function () {
+					tries++;
+					fetch(base + "/api/update/status", { cache: "no-store" })
+						.then(function (r) { if (r.ok && wentDown) { clearInterval(t); location.reload(); } })
+						.catch(function () { wentDown = true; });
+					if (tries > 90) { clearInterval(t); say("O reinício está demorando. Abra o Palco Livre de novo pelo atalho.", "is-warn"); }
+				}, 2000);
+			}
+
 			function watch() {
 				$("#upd-progress").show();
 				window.__updPoll = poll = setInterval(function () {
 					$.getJSON(base + "/api/update/status").done(function (st) {
 						$("#upd-bar").css("width", (st.progress || 0) + "%");
-						if (st.phase === "done") {
+						if (st.phase === "restarting") {
 							clearInterval(poll);
-							busy(false); $apply.hide(); $restart.show();
+							$apply.hide();
 							say(st.message, "is-ok");
+							waitForRestart();
 						} else if (st.phase === "error") {
 							clearInterval(poll); busy(false);
 							say(st.message, "is-err");
 						} else {
 							say(st.message);
 						}
+					}).fail(function () {
+						// The server is already gone: it is restarting.
+						clearInterval(poll);
+						waitForRestart();
 					});
 				}, 800);
 			}
@@ -87,21 +105,6 @@
 						busy(false);
 						say((x.responseJSON && x.responseJSON.message) || "Não foi possível iniciar a atualização.", "is-err");
 					});
-			});
-
-			$restart.off("click.upd").on("click.upd", function () {
-				$restart.prop("disabled", true);
-				say("Reiniciando… esta página volta sozinha em instantes.");
-				$.ajax({ url: base + "/api/update/restart", type: "POST" });
-				// Wait for the server to go away, then to come back, and reload.
-				var wentDown = false, tries = 0;
-				var t = setInterval(function () {
-					tries++;
-					fetch(base + "/api/update/status", { cache: "no-store" })
-						.then(function (r) { if (r.ok && wentDown) { clearInterval(t); location.reload(); } })
-						.catch(function () { wentDown = true; });
-					if (tries > 90) { clearInterval(t); say("O reinício está demorando. Abra o Palco Livre de novo pelo atalho.", "is-warn"); }
-				}, 2000);
 			});
 
 			check(false);
@@ -143,7 +146,6 @@
 		<div class="upd-actions">
 			<button id="upd-check" type="button" class="upd-btn"><i class="ph ph-magnifying-glass"></i><span>Verificar atualizações</span></button>
 			<button id="upd-apply" type="button" class="upd-btn is-primary" style="display: none"><i class="ph ph-download-simple"></i><span>Atualizar agora</span></button>
-			<button id="upd-restart" type="button" class="upd-btn is-primary" style="display: none"><i class="ph ph-power"></i><span>Reiniciar agora</span></button>
 		</div>
 	</div>
 	{% endif %}

@@ -22,7 +22,8 @@ def check():
 @update_bp.route("/api/update/apply", methods=["POST"])
 def apply():
     """Download and install the latest release in the background."""
-    ok, message = updater.start_update()
+    k = get_karaoke_instance()
+    ok, message = updater.start_update(on_installed=lambda: _restart_app(k))
     return jsonify({"ok": ok, "message": message}), (200 if ok else 400)
 
 
@@ -32,16 +33,13 @@ def status():
     return jsonify(updater.get_state())
 
 
-@update_bp.route("/api/update/restart", methods=["POST"])
-def restart():
-    """Restart the app to run the version just installed."""
-    k = get_karaoke_instance()
+def _restart_app(k) -> None:
+    """Start the app again from scratch and stop this run (the queue is persisted)."""
 
     def _go() -> None:
         time.sleep(1.0)
         updater.spawn_relaunch()
-        # The queue is persisted, so stopping keeps it for the next start.
         k.stop()
 
     threading.Thread(target=_go, daemon=True).start()
-    return jsonify({"ok": True})
+
