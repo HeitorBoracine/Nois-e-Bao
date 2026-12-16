@@ -4,7 +4,7 @@
 
 #define AppName "Palco Livre"
 #define AppPublisher "Heitor Boracine"
-#define AppURL "https://github.com/HeitorBoracine/PalcoLivre"
+#define AppURL "https://github.com/HeitorBoracine/Palco-Livre"
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"

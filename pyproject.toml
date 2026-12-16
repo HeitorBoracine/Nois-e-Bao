@@ -53,8 +53,8 @@ translations = [
 pikaraoke = "pikaraoke.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/HeitorBoracine/PalcoLivre"
-Repository = "https://github.com/HeitorBoracine/PalcoLivre"
+Homepage = "https://github.com/HeitorBoracine/Palco-Livre"
+Repository = "https://github.com/HeitorBoracine/Palco-Livre"
 Upstream = "https://github.com/vicwomg/pikaraoke"
 
 [build-system]

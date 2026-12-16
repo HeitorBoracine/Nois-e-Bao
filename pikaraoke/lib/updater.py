@@ -37,7 +37,7 @@ import requests
 
 from pikaraoke.version import __version__
 
-GITHUB_REPO = "HeitorBoracine/PalcoLivre"
+GITHUB_REPO = "HeitorBoracine/Palco-Livre"
 RELEASE_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{GITHUB_REPO}/releases"
 

@@ -75,7 +75,7 @@ iniciar_palcolivre.bat  # inicia o app sem instalar (também há o .ps1)
 
 ## 📥 Instalação
 
-1. Baixe **`PalcoLivre-<versão>-setup.exe`** na [última release](https://github.com/HeitorBoracine/PalcoLivre/releases/latest).
+1. Baixe **`PalcoLivre-<versão>-setup.exe`** na [última release](https://github.com/HeitorBoracine/Palco-Livre/releases/latest).
 2. Execute o instalador. Ele instala só para o seu usuário (não pede senha de administrador), prepara o FFmpeg, o Python e as dependências (precisa de internet, leva alguns minutos) e cria os atalhos **Palco Livre** no Menu Iniciar e na Área de Trabalho.
 3. Abra o **Palco Livre**. Suas músicas ficam em `Documentos\PalcoLivre\musicas`.
 
