@@ -1,10 +1,22 @@
-# 🎤 PalcoLivre — Karaokê Open Source Completo
+# 🎤 PalcoLivre
 
-O **PalcoLivre** é uma plataforma de karaokê **100% gratuita e de código aberto**, construída sobre a base sólida do **PiKaraoke** e turbinada com os melhores recursos de **VS Karaoke 5.0**, **Frank Karaoke**, **PWA Karaoke**, **Karaokeando** e **UltraStar Deluxe**.
+> Plataforma de karaokê 100% gratuita e de código aberto: YouTube + arquivos locais, fila pelo celular via QR Code e pontuação real por microfone.
+
+| | |
+|---|---|
+| **Plataforma** | Windows (instalador) e a partir do código (Python) |
+| **Tecnologias** | Python 3.10+ · Flask · NumPy · FFmpeg · yt-dlp · JavaScript |
+| **Versão** | 1.0.13 |
+| **Licença** | GNU GPL v3 |
+| **Atualização** | Dentro do próprio app, a partir das releases do GitHub |
 
 ---
 
-## ✨ O que o PalcoLivre faz
+## 📖 Sobre
+
+O **PalcoLivre** é uma plataforma de karaokê **100% gratuita e de código aberto**, construída sobre a base sólida do **PiKaraoke** e turbinada com os melhores recursos de **VS Karaoke 5.0**, **Frank Karaoke**, **PWA Karaoke**, **Karaokeando** e **UltraStar Deluxe**.
+
+## ✨ Funcionalidades
 
 ### 1. Acervo Híbrido (YouTube + Arquivos Locais)
 * **YouTube integrado sem chave de API:** Busca inteligente que prioriza versões *karaokê / videokê / instrumental* e baixa/reproduz automaticamente via `yt-dlp`.
@@ -37,9 +49,31 @@ Inspirado no **Frank Karaoke** + **UltraStar Deluxe**:
 * **Placar & Torneio (`/leaderboard`):** Pódio 🥇🥈🥉, melhores notas, média por cantor, detalhamento (Mic + Plateia + Reações) e modo Torneio da festa.
 * **Modo Foto (Webcam):** Tire fotos dos cantores direto do Modo Operador com marca d'água da nota e salve na galeria local!
 
----
+## 🛠️ Tecnologias
 
-## 💿 Instalação (Windows)
+- **Servidor:** Python 3.10+ com Flask (a interface é aberta no navegador da TV, do notebook e dos celulares).
+- **Reprodução e áudio:** FFmpeg, `yt-dlp` e NumPy (detector de pitch YIN acelerado por FFT).
+- **Interface:** HTML, CSS e JavaScript, com internacionalização em `pikaraoke/translations`.
+- **Testes:** `pytest` (Python) e `vitest` (JavaScript), além de `pre-commit` para a qualidade do código.
+
+## 📁 Estrutura do projeto
+
+```
+pikaraoke/              # aplicativo (Flask)
+  app.py, karaoke.py    # servidor, fila e reprodução
+  routes/               # rotas (TV, operador, celular, placar etc.)
+  lib/                  # pontuação, pitch, atualizador, yt-dlp e demais módulos
+  static/, templates/   # arquivos do front-end
+  translations/         # idiomas
+build_scripts/          # instalador do Windows, scripts de CI, Docker e traduções
+docs/                   # documentação e imagens
+scripts/                # utilitários
+tests/                  # testes (Python e JavaScript)
+musicas/                # suas músicas locais (.mp4, .mkv, .avi, .mp3+.cdg, .zip)
+iniciar_palcolivre.bat  # inicia o app sem instalar (também há o .ps1)
+```
+
+## 📥 Instalação
 
 1. Baixe **`PalcoLivre-<versão>-setup.exe`** na [última release](https://github.com/HeitorBoracine/PalcoLivre/releases/latest).
 2. Execute o instalador. Ele instala só para o seu usuário (não pede senha de administrador), prepara o FFmpeg, o Python e as dependências (precisa de internet, leva alguns minutos) e cria os atalhos **Palco Livre** no Menu Iniciar e na Área de Trabalho.
@@ -47,16 +81,16 @@ Inspirado no **Frank Karaoke** + **UltraStar Deluxe**:
 
 > O Windows pode mostrar o aviso "O Windows protegeu o computador" (SmartScreen), porque o instalador não é assinado digitalmente. Clique em **Mais informações → Executar assim mesmo**.
 
-## 🚀 Como iniciar (sem instalar, a partir do código)
+## 🚀 Como executar em desenvolvimento
 
 1. Dê um **duplo clique** em `iniciar_palcolivre.bat` (ou execute `.\iniciar_palcolivre.ps1` no PowerShell).
 2. A tela da TV abrirá em `http://localhost:5555/splash` (arraste para a TV via HDMI ou transmita a aba pelo Chrome para o Chromecast).
 3. No notebook, abra o **Modo Operador** em `http://localhost:5555/operator`.
 4. Os convidados conectam no Wi-Fi e escaneiam o **QR Code** que aparece na TV!
 
----
+## ⚙️ Configuração
 
-## 🎙️ Como ligar seus 2 microfones P10 + Caixa Bluetooth (ZERO atraso!)
+### 🎙️ Como ligar seus 2 microfones P10 + caixa Bluetooth (zero atraso!)
 
 > **Importante:** Nunca devolva o áudio do microfone para a caixa via Bluetooth (o Bluetooth causa atraso de ~200ms na voz).
 
@@ -69,9 +103,6 @@ No **PalcoLivre**, a captura de microfone do servidor é **somente para análise
 
 *(Sem o divisor Y, você ainda pode usar a página `/mic` no navegador do notebook ou contar com a Votação da Plateia + Reações no Modo Festa!)*
 
-
----
-
 ## 🔄 Atualizações
 
 Na aba **Informações** (como anfitrião), o cartão **Atualizações** mostra a versão instalada e o botão **"Verificar atualizações"**. Ele compara com a última *release* publicada no GitHub:
@@ -82,6 +113,15 @@ Na aba **Informações** (como anfitrião), o cartão **Atualizações** mostra 
 
 Suas músicas (`musicas/`), o ambiente `.venv` e suas configurações não são tocados. Os arquivos substituídos ficam salvos em `.update_backup/`.
 
+## 📌 Observações
+
+- O PalcoLivre é um projeto **derivado** do PiKaraoke; o nome interno do pacote Python continua sendo `pikaraoke`.
+- Mais detalhes de desenvolvimento em [`docs/development.md`](docs/development.md) e no [`CHANGELOG`](pikaraoke/CHANGELOG.md).
+
 ## 📜 Licença e créditos
 
-O PalcoLivre é um projeto derivado do [PiKaraoke](https://github.com/vicwomg/pikaraoke) (Vic Wong e colaboradores) e é distribuído sob a **GNU GPL v3**, a mesma licença do projeto original. Veja o arquivo [`LICENSE`](LICENSE).
+O PalcoLivre é um projeto derivado do [PiKaraoke](https://github.com/vicwomg/pikaraoke) (Vic Wong e colaboradores) e é distribuído sob a **GNU GPL v3**, a mesma licença do projeto original. Veja o arquivo [`LICENSE`](LICENSE). Recursos inspirados em VS Karaoke 5.0, Frank Karaoke, PWA Karaoke, Karaokeando e UltraStar Deluxe.
+
+## 👤 Autor
+
+**Heitor Boracine** — [@HeitorBoracine](https://github.com/HeitorBoracine)
