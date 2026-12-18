@@ -92,6 +92,8 @@ def extract() -> None:
             str(BABEL_CFG),
             "-o",
             str(POT_FILE),
+            "-k",
+            "N_",
             "--add-comments=MSG:",
             "--strip-comment-tags",
             "--sort-by-file",

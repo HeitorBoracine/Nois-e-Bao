@@ -6,12 +6,15 @@ cannot read; this one answers in status codes.
 
 import math
 
+import flask_babel
 from flask import jsonify
 from flask_smorest import Blueprint
 from marshmallow import Schema, fields
 
 from pikaraoke.lib.auth import log_in, public
 from pikaraoke.lib.current_app import get_admin_auth, is_admin
+
+_ = flask_babel.gettext
 
 auth_api_bp = Blueprint("auth_api", __name__)
 
@@ -45,8 +48,8 @@ def login(credentials):
     if outcome.granted:
         return jsonify({"authenticated": True})
     if outcome.throttled:
-        response = jsonify({"error": "Too many attempts"})
+        response = jsonify({"error": _("Too many attempts")})
         response.status_code = 429
         response.headers["Retry-After"] = str(math.ceil(outcome.retry_after))
         return response
-    return jsonify({"error": "Incorrect admin password"}), 401
+    return jsonify({"error": _("Incorrect admin password")}), 401

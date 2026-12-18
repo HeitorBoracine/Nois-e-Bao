@@ -68,6 +68,21 @@
 		object-fit: cover;
 	}
 
+	/* The search is running: the option greys out like a disabled button, and a tap shakes it. */
+	#non-karaoke-option {
+		transition: opacity 0.2s, filter 0.2s;
+	}
+	#non-karaoke-option.is-locked {
+		opacity: 0.45;
+		filter: grayscale(1);
+		cursor: not-allowed;
+	}
+	/* A disabled input swallows the tap; letting it through to the label is what makes the
+	   switch itself react, not only the text beside it. */
+	#non-karaoke-option.is-locked input {
+		pointer-events: none;
+	}
+
 	/* Neither has an href -- they are JS actions, so the cursor needs saying */
 	#clear-search,
 	#show-advanced {
@@ -133,7 +148,7 @@
 	$(function () {
 		const searchInput = document.getElementById("search_string_input");
 
-		const SEARCH_STORAGE_KEY = "palcolivre_search_state_v1";
+		const SEARCH_STORAGE_KEY = "noisebao_search_state_v1";
 
 		// The search lives in sessionStorage: it outlasts a reload and a tab switch, but
 		// not closing the tab or logging out, so each visit starts with an empty search.
@@ -296,7 +311,12 @@ saveLaterBtn;
 			const hasResults =
 				searchState.status === "searching" ||
 				(searchState.status === "done" && Boolean(searchState.query));
-			$("#clear-search").toggle(hasText || hasResults);
+			// Both are locked while a search runs: changing the options or wiping the
+			// box under a request in flight would make no sense.
+			const searching = searchState.status === "searching";
+			$("#clear-search").prop("disabled", searching || !(hasText || hasResults));
+			$("#include-non-karaoke").prop("disabled", searching);
+			$("#non-karaoke-option").toggleClass("is-locked", searching);
 		}
 
 		function renderSearchStateIntoDom() {
@@ -436,6 +456,7 @@ saveLaterBtn;
 					const onSearchPage = Boolean(document.getElementById("search_string_input"));
 					if (onSearchPage) {
 						$("#search-link").removeAttr("disabled").removeClass("is-loading");
+						syncClearButtonVisibility();
 					}
 					if (typeof showNotification === "function") {
 						showNotification("Erro ao buscar no YouTube. Tente novamente.", "is-danger");
@@ -554,6 +575,12 @@ saveLaterBtn;
 			});
 		}
 		$("#include-non-karaoke").change(syncNonKaraokePreference);
+		// A locked switch ignores the tap, so it says so: a short shake.
+		$("#non-karaoke-option").on("click", function (e) {
+			if (!searchState || searchState.status !== "searching") return;
+			e.preventDefault();
+			window.shakeDenied(this);
+		});
 		// Another device (or the queue page) flipped it.
 		window.onPageSocket("preferences_update", function (data) {
 			if (data && data.key === "include_non_karaoke") {
@@ -1081,21 +1108,21 @@ restoreChoice($a);
 		</div>
 		<div id="search-options" class="mt-4 mb-4">
 			<div class="mb-3">
-				<label class="checkbox is-flex is-align-items-center is-gap-2 is-size-6">
+				<label id="non-karaoke-option" class="checkbox is-flex is-align-items-center is-gap-2 is-size-6">
 					<input type="checkbox" class="switch" id="include-non-karaoke" name="include-non-karaoke" {% if include_non_karaoke %}checked{% endif %} />
 					<span>{# MSG: Checkbox label which enables matching songs which are not karaoke versions (i.e. the songs still
 					have a singer and are not just instrumentals.) #} {% trans %}Include non-karaoke matches{% endtrans %}</span>
 				</label>
 			</div>
-			<div class="is-flex is-align-items-center is-justify-content-space-between is-gap-3 pt-1">
-				{# MSG: Link which clears the text from the search box. #}
-				<a id="clear-search" class="button is-small is-danger is-outlined" style="display: none;">
+			<div class="is-flex is-align-items-center is-gap-3 pt-1">
+				{# MSG: Button which clears the text and results from the search box. Always shown, disabled while there is nothing to clear. #}
+				<button type="button" id="clear-search" class="button is-danger is-outlined is-flex-grow-1" disabled>
 					<span class="icon"><i class="ph ph-x-circle"></i></span>
 					<span>{% trans %}Clear{% endtrans %}</span>
-				</a>
+				</button>
 				{% if show_direct_download %}
 				{# MSG: Link which reveals the direct-URL download form. #}
-				<a id="show-advanced" class="button is-small is-dark" style="margin-left: auto;" aria-expanded="false">
+				<a id="show-advanced" class="button is-dark" aria-expanded="false">
 					<span class="icon"><i class="ph ph-link"></i></span>
 					<span>{% trans %}Advanced{% endtrans %}</span>
 				</a>

@@ -380,11 +380,25 @@ const updateBackgroundMediaState = (immediate = false) => {
 
 // dedupeKey holds a recurring status to one slot, so a flapping socket does not
 // pile identical connection-lost toasts.
-const flashNotification = (message, categoryClass, { dedupeKey } = {}) => {
+// action is an app path the toast offers a button for, which opens it in the side menu;
+// such a toast stays long enough to be read and clicked.
+const flashNotification = (message, categoryClass, { dedupeKey, action } = {}) => {
   const $stack = $("#splash-notification");
   if (dedupeKey && $stack.find(`[data-dedupe="${dedupeKey}"]`).length) return;
-  const $toast = window.addToast($stack, message, categoryClass, { closeable: false });
+  const $toast = window.addToast($stack, message, categoryClass, {
+    closeable: false,
+    timeout: action ? 20000 : 3000,
+  });
   if (dedupeKey) $toast.attr("data-dedupe", dedupeKey);
+  if (action) {
+    $("<button>", { class: "button is-small is-light mt-2 toast-action", type: "button" })
+      .text(PikaraokeConfig.translations.openSettings)
+      .on("click", () => {
+        window.openSplashMenu(action);
+        $toast.remove();
+      })
+      .appendTo($toast);
+  }
 }
 
 const setupScreensaver = () => {
@@ -521,14 +535,14 @@ const handleNowPlayingUpdate = (np) => {
         `<span class='is-size-6 has-text-success'><b>Key</b>: ${getSemitonesLabel(np.now_playing_transpose)} </span>`
       );
     }
-    $("#now-playing-singer").text(np.now_playing_user);
+    $("#now-playing-singer").text(addedByLabel(np.now_playing_user));
     $("#now-playing").fadeIn();
   } else {
     $("#now-playing").fadeOut();
   }
   if (np.up_next) {
     $("#up-next-song").text(np.up_next);
-    $("#up-next-singer").text(np.next_user);
+    $("#up-next-singer").text(addedByLabel(np.next_user));
     $("#up-next").fadeIn();
   } else {
     $("#up-next").fadeOut();
@@ -666,17 +680,98 @@ const setupOverlayMenus = () => {
       $('#menu-container iframe').attr('src', '');
       showMenu = false;
     } else {
-      $("#menu-container").show();
-      $("#menu-container iframe").attr("src", withBasePath("/"));
-      showMenu = true;
+      window.openSplashMenu("/");
     }
   });
+  // Opens the side menu on a given page, for a button that points at one.
+  window.openSplashMenu = function (path) {
+    $("#menu-container").show();
+    $("#menu-container iframe").attr("src", withBasePath(path));
+    showMenu = true;
+  };
   $('#menu-background').click(function () {
     if (showMenu) {
       $(".navbar-burger").click();
     }
   });
 }
+
+// Who put a song in the queue. A suggestion has nobody: the server blanks its bookkeeping name.
+const addedByLabel = (user) => user || PikaraokeConfig.translations.youtubeSuggestion;
+
+// Right-clicking the video opens the app's usual options menu with the playback controls,
+// but only while a song is on stage (playing or paused). The controls are host-only routes,
+// so a window that is not signed in as admin is told as much instead of failing silently.
+const setupVideoContextMenu = () => {
+  const $menu = $("#video-context-menu");
+  const $card = $menu.find(".queue-sheet-card");
+  const t = PikaraokeConfig.translations;
+  const close = () => $menu.removeClass("is-active");
+  const act = (path) =>
+    $.post(withBasePath(path)).fail((xhr) => {
+      if (xhr.status === 403) flashNotification(t.noPermission, "is-danger");
+    });
+  const songOnStage = () => {
+    const video = getVideoPlayer();
+    return !!(video && video.currentSrc && !video.ended && $("#video-container").is(":visible"));
+  };
+  const placeAt = (x, y) => {
+    const pad = 12;
+    const left = Math.max(pad, Math.min(x, window.innerWidth - $card.outerWidth() - pad));
+    const top = Math.max(pad, Math.min(y, window.innerHeight - $card.outerHeight() - pad));
+    $card.css({ left: `${left}px`, top: `${top}px`, right: "auto", bottom: "auto", transform: "" });
+  };
+
+  // Bound to the document: the QR code, clock and other overlays sit above the video and
+  // would swallow the event before it reached the video container. The app's own menus
+  // keep the browser's default behaviour.
+  $(document).on("contextmenu", (e) => {
+    if ($(e.target).closest("#menu, #menu-container, #video-context-menu, input, textarea").length) return;
+    if (!songOnStage()) return;
+    e.preventDefault();
+    const video = getVideoPlayer();
+    $("#vcm-title").text(nowPlaying?.now_playing ?? "");
+    $("#vcm-singer").text(nowPlaying?.now_playing_user ?? "");
+    $("#vcm-pause-label").text(video.paused ? t.resume : t.pause);
+    $("#vcm-pause-icon").attr("class", `ph ${video.paused ? "ph-play" : "ph-pause"}`);
+    // Previous and next are offered only when there is one; shown once the server says so.
+    $("#vcm-previous, #vcm-next").hide();
+    const x = e.clientX;
+    const y = e.clientY;
+    $menu.addClass("is-active");
+    placeAt(x, y);
+    $.getJSON(withBasePath("/api/playback/neighbors")).done((n) => {
+      $("#vcm-previous-title").text(n.previous ?? "");
+      $("#vcm-next-title").text(n.next ?? "");
+      $("#vcm-previous").toggle(!!n.previous);
+      $("#vcm-next").toggle(!!n.next);
+      placeAt(x, y);
+    });
+  });
+
+  $menu.on("click contextmenu", ".modal-background", (e) => {
+    e.preventDefault();
+    close();
+  });
+  $(document).on("keydown", (e) => {
+    if (e.key === "Escape") close();
+  });
+  $menu.on("click", ".queue-sheet-item", (e) => {
+    e.preventDefault();
+    const video = getVideoPlayer();
+    const action = $(e.currentTarget).data("action");
+    close();
+    if (action === "pause") act("/api/pause");
+    else if (action === "restart") act("/api/restart");
+    else if (action === "previous") act("/api/previous");
+    else if (action === "next") act("/api/skip");
+    else if (action === "back") act(`/api/seek/${Math.max(0, video.currentTime - 10)}`);
+    else if (action === "forward") {
+      const end = Number.isFinite(video.duration) ? video.duration - 1 : Infinity;
+      act(`/api/seek/${Math.min(end, video.currentTime + 10)}`);
+    }
+  });
+};
 
 const setupVideoPlayer = () => {
   $('#video-container').hide();
@@ -925,16 +1020,16 @@ const setupSocketEvents = () => {
     const notification = data.split("::");
     const message = notification[0];
     const categoryClass = notification.length > 1 ? notification[1] : "is-primary";
-    flashNotification(message, categoryClass);
+    flashNotification(message, categoryClass, { action: notification[2] });
   });
   socket.on("now_playing", handleNowPlayingUpdate);
   socket.on("preferences_update", applyPreferenceUpdate);
   socket.on("preferences_reset", applyPreferencesReset);
   socket.on("score_phrases_update", (phrases) => { scoreReviews = phrases; });
 
-  // PalcoLivre real-time TV overlays (reactions, comments, votes, live vocal HUD)
-  socket.on("party_reaction", (data) => {
-    if (!data || data.show_on_tv === false) return;
+  // Nóis é Bão real-time TV overlays (reactions, comments, votes, live vocal HUD)
+  // A reaction or a vote floating up the TV: emoji, who sent it, what it is, who it is for.
+  const floatOnTv = ({ emoji, emojiNode, sender, label, group, target }) => {
     const layer = document.getElementById("party-reactions-layer");
     if (!layer) return;
     const el = document.createElement("div");
@@ -943,21 +1038,21 @@ const setupSocketEvents = () => {
     const driftPx = Math.round((Math.random() - 0.5) * 90);
     el.style.left = `${leftPct}%`;
     el.style.setProperty("--drift", `${driftPx}px`);
-    const emojiSpan = document.createElement("span");
-    emojiSpan.className = "emoji";
-    emojiSpan.textContent = data.emoji || "🔥";
+    const emojiSpan = emojiNode || document.createElement("span");
+    emojiSpan.classList.add("emoji");
+    if (!emojiNode) emojiSpan.textContent = emoji;
     const senderSpan = document.createElement("span");
     senderSpan.className = "sender";
-    senderSpan.textContent = data.sender || "";
+    senderSpan.textContent = sender || "";
     el.appendChild(emojiSpan);
-    if (data.sender) el.appendChild(senderSpan);
-    if (data.label) {
+    if (sender) el.appendChild(senderSpan);
+    if (label) {
       const labelSpan = document.createElement("span");
-      labelSpan.className = `reaction-label is-${data.group || "neutral"}`;
-      labelSpan.textContent = data.label;
+      labelSpan.className = `reaction-label is-${group || "neutral"}`;
+      labelSpan.textContent = label;
       el.appendChild(labelSpan);
     }
-    const audience = reactionAudience(data.target);
+    const audience = reactionAudience(target);
     if (audience) {
       const audienceSpan = document.createElement("span");
       audienceSpan.className = "reaction-audience";
@@ -966,6 +1061,40 @@ const setupSocketEvents = () => {
     }
     layer.appendChild(el);
     setTimeout(() => el.remove(), 4400);
+  };
+
+  socket.on("party_reaction", (data) => {
+    if (!data || data.show_on_tv === false) return;
+    floatOnTv({ ...data, emoji: data.emoji || "🔥" });
+  });
+
+  // One star per vote, richer the higher the vote: dull grey, bronze, silver, gold with
+  // glints, and a blazing gold one with a halo. Same footprint as an emoji.
+  const buildVoteStar = (stars) => {
+    const node = document.createElement("span");
+    node.className = `vote-star tier-${stars}`;
+    const shape = document.createElement("span");
+    shape.className = "vote-star-shape";
+    node.appendChild(shape);
+    const glints = stars >= 5 ? 3 : stars === 4 ? 1 : 0;
+    for (let i = 1; i <= glints; i++) {
+      const glint = document.createElement("span");
+      glint.className = `vote-star-glint g${i}`;
+      node.appendChild(glint);
+    }
+    return node;
+  };
+
+  socket.on("party_vote_cast", (data) => {
+    if (!data || data.show_on_tv === false) return;
+    const t = PikaraokeConfig.translations;
+    floatOnTv({
+      emojiNode: buildVoteStar(data.stars),
+      sender: data.sender,
+      label: (data.stars === 1 ? t.oneStar : t.manyStars).replace("{n}", data.stars),
+      group: data.stars >= 4 ? "positive" : data.stars === 3 ? "neutral" : "negative",
+      target: data.target,
+    });
   });
 
   socket.on("party_comment", (data) => {
@@ -996,7 +1125,7 @@ const setupSocketEvents = () => {
   });
 
   // ---- Live singer cards: one per phone with its mic on, placed by the settings ----
-  const SC_W = 200, SC_GAP = 10, SC_MARGIN = 16, SC_STALE_MS = 2500;
+  const SC_W = 200, SC_GAP = 10, SC_MARGIN = 16, SC_STALE_MS = 2500, SC_GONE_MS = 20000;
   const scCards = new Map(); // id -> { el, seen, name }
   // Where each preset sits: the group's anchor as a fraction of the free screen, and the
   // side the cards slide in from.
@@ -1081,7 +1210,7 @@ const setupSocketEvents = () => {
     const c = scCards.get(id);
     if (!c) return;
     c.leaving = true;
-    c.el.classList.remove("is-in");
+    c.el.classList.remove("is-in", "is-paused");
     c.el.classList.add("is-leaving");
     scCards.delete(id);
     scLayout();
@@ -1102,6 +1231,7 @@ const setupSocketEvents = () => {
       q(".sc-streak").textContent = s.streak > 1 ? `🔥 ${s.streak}x` : "";
       q(".sc-meter-fill").style.width = `${Math.min(100, s.live || 0)}%`;
       c.el.classList.toggle("is-singing", !!s.singing);
+      c.el.classList.toggle("is-paused", !!s.paused);
     });
     // Phones missing from a fresh list have stopped: they leave the stack.
     [...scCards.keys()].forEach((id) => { if ((id !== "server-mic" || !songIsSounding()) && !ids.has(id)) scRemove(id); });
@@ -1112,10 +1242,14 @@ const setupSocketEvents = () => {
     scUpdate(liveSingers);
   });
 
-  // A phone whose mic went quiet sends no more frames, so no new list arrives.
+  // A phone whose mic went quiet sends no more frames, so no new list arrives: its card
+  // dims at once and leaves only after a while, so a locked screen that comes back resumes.
   setInterval(() => {
     const now = Date.now();
-    [...scCards.values()].forEach((c) => { if (now - c.seen > SC_STALE_MS) scRemove(c.id); });
+    [...scCards.values()].forEach((c) => {
+      c.el.classList.toggle("is-paused", now - c.seen > SC_STALE_MS);
+      if (now - c.seen > SC_GONE_MS) scRemove(c.id);
+    });
   }, 1000);
   window.addEventListener("resize", scLayout);
   window.__scRefresh = () => scUpdate(liveSingers);
@@ -1227,6 +1361,7 @@ $(function () {
   setupScreensaver();
   setupOverlayMenus();
   setupVideoPlayer();
+  setupVideoContextMenu();
 
   // Handle browser compatibility
   handleUnsupportedBrowser();

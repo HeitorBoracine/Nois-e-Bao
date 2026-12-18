@@ -1,4 +1,4 @@
-"""Where the Palco Livre window opens: centred, in the size and mode it was left in.
+"""Where the Nóis é Bão window opens: centred, in the size and mode it was left in.
 
 The last placement is stored next to the other app data and read back on the next
 start. A stored size that no longer fits a screen (a monitor was unplugged, the

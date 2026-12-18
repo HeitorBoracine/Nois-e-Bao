@@ -1,6 +1,7 @@
 """Tests for admin authentication routes."""
 
 import datetime
+import io
 import logging
 import subprocess
 from unittest.mock import MagicMock, patch
@@ -281,3 +282,36 @@ class TestDelayedHalt:
     def test_quit_runs_nothing_and_exits(self):
         with pytest.raises(SystemExit):
             _halt([])
+
+
+class TestYoutubeCookies:
+    GOOD = b"# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tabc\n"
+
+    @pytest.fixture(autouse=True)
+    def _data_dir(self, monkeypatch, tmp_path):
+        from pikaraoke.lib import ytdlp_binary
+
+        monkeypatch.setattr(ytdlp_binary, "get_data_directory", lambda: str(tmp_path))
+
+    def _upload(self, client, content):
+        return client.post(
+            "/api/youtube/cookies",
+            data={"file": (io.BytesIO(content), "cookies.txt")},
+            content_type="multipart/form-data",
+        )
+
+    def test_a_valid_file_is_imported_then_removed(self, client):
+        _login(client)
+
+        assert self._upload(client, self.GOOD).status_code == 200
+        assert client.get("/api/youtube/cookies").get_json() == {"imported": True}
+        assert client.delete("/api/youtube/cookies").status_code == 200
+        assert client.get("/api/youtube/cookies").get_json() == {"imported": False}
+
+    def test_something_else_is_refused(self, client):
+        _login(client)
+
+        assert self._upload(client, b"not cookies").status_code == 400
+
+    def test_a_guest_cannot_import(self, client):
+        assert self._upload(client, self.GOOD).status_code == 403

@@ -1,4 +1,4 @@
-"""Self-signed LAN HTTPS certificate generator for Palco Livre.
+"""Self-signed LAN HTTPS certificate generator for Nóis é Bão.
 
 Modern mobile browsers (Android Chrome, iOS Safari) block microphone and camera
 access (`navigator.mediaDevices.getUserMedia`) on non-localhost HTTP origins.
@@ -34,6 +34,7 @@ def ensure_local_cert(lan_ip: str | None = None, cert_dir: str | None = None) ->
 
     target_dir = cert_dir or os.path.join(get_data_directory(), "ssl")
     os.makedirs(target_dir, exist_ok=True)
+    # File names kept from before the rename: a new name would issue a new certificate.
     cert_path = os.path.join(target_dir, "palcolivre-cert.pem")
     key_path = os.path.join(target_dir, "palcolivre-key.pem")
     meta_path = os.path.join(target_dir, "palcolivre-ip.txt")
@@ -56,7 +57,7 @@ def ensure_local_cert(lan_ip: str | None = None, cert_dir: str | None = None) ->
     subject = issuer = x509.Name(
         [
             x509.NameAttribute(NameOID.COUNTRY_NAME, "BR"),
-            x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Palco Livre Karaoke"),
+            x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Nóis é Bão Karaoke"),
             x509.NameAttribute(NameOID.COMMON_NAME, ip_tag),
         ]
     )

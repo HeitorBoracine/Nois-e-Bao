@@ -179,7 +179,7 @@ class Browser:
                 if self.quit_on_close:
                     self._quit_when_window_closes(self.browser_process)
                 if is_windows():
-                    # Palco Livre icon on the taskbar instead of Chrome's.
+                    # Nóis é Bão icon on the taskbar instead of Chrome's.
                     from pikaraoke.lib.win_window import brand_windows_of_process
 
                     ico = os.path.join(

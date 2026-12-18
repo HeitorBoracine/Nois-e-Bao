@@ -60,8 +60,8 @@
 	};
 
 	function isMergeable(row) {
-		// A live, non-system singer; a tombstone is already retired.
-		return row.merged_into === null && !row.is_system;
+		// A tombstone is already retired.
+		return row.merged_into === null;
 	}
 
 	function selectedNames() {
@@ -151,22 +151,14 @@
 			var mergedLabel = isTomb ? singerText.mergedInto.replace("{name}", s.merged_into_name) : "";
 			var badge = isTomb
 				? window.renderSingerAvatar({ retired: true, title: mergedLabel })
-				: s.is_system
-					? window.renderSingerAvatar({ system: true, title: s.name })
-					: window.renderSingerAvatar({ name: s.name });
+				: window.renderSingerAvatar({ name: s.name });
 			// Who the retired name folded into, muted beside the name.
 			var mergedNote = isTomb
 				? ' <span class="has-text-grey-light is-size-7 ml-2">' + escapeHtml(mergedLabel) + "</span>"
 				: "";
-			// A system name (Randomizer, Pikaraoke) is not a person: no checkbox, so
-			// it can be neither merged nor deleted, as rename already refuses it.
-			var check = s.is_system
-				? ""
-				: '<input type="checkbox" class="singer-check" aria-label="' + name + '"' +
-						(ticked ? " checked" : "") + ">";
-			// Randomizer and Pikaraoke are not people, so an "added" date for them
-			// says nothing; leave the cell blank.
-			var added = s.is_system ? '<td class="when"></td>' : whenCell(s.added);
+			var check = '<input type="checkbox" class="singer-check" aria-label="' + name + '"' +
+				(ticked ? " checked" : "") + ">";
+			var added = whenCell(s.added);
 			return (
 				'<tr class="singer-row' + (isTomb ? " is-tombstone" : "") +
 					'" data-name="' + name + '">' +

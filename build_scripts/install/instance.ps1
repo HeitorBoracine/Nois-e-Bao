@@ -1,4 +1,4 @@
-# Palco Livre: garante uma unica instancia saudavel (usado por launch.ps1 e iniciar_palcolivre.ps1).
+# Nois e Bao: garante uma unica instancia saudavel (usado por launch.ps1 e iniciar_noisebao.ps1).
 #
 # Instancia saudavel = servidor respondendo E janela do programa aberta na tela.
 # Saudavel: nao mexe em nada. Com qualquer defeito (servidor sem janela, janela sem servidor,

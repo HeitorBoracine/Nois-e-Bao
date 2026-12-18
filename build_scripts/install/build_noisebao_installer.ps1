@@ -1,4 +1,4 @@
-# Gera dist\PalcoLivre-<versao>-setup.exe (precisa do Inno Setup: winget install JRSoftware.InnoSetup).
+# Gera dist\NoisEBao-<versao>-setup.exe (precisa do Inno Setup: winget install JRSoftware.InnoSetup).
 Param([string]$Version = "")
 $ErrorActionPreference = "Stop"
 $repo = Resolve-Path (Join-Path $PSScriptRoot "..\..")
@@ -25,6 +25,6 @@ git -C $repo archive --format=tar -o $tar HEAD
 tar -xf $tar -C $stage
 Remove-Item $tar
 
-& $iscc "/DAppVersion=$Version" "/DStageDir=$stage" (Join-Path $PSScriptRoot "palcolivre.iss")
+& $iscc "/DAppVersion=$Version" "/DStageDir=$stage" (Join-Path $PSScriptRoot "noisebao.iss")
 if ($LASTEXITCODE -ne 0) { throw "Falha ao compilar o instalador." }
-Write-Host "Instalador: $(Join-Path $repo "dist\PalcoLivre-$Version-setup.exe")" -ForegroundColor Green
+Write-Host "Instalador: $(Join-Path $repo "dist\NoisEBao-$Version-setup.exe")" -ForegroundColor Green

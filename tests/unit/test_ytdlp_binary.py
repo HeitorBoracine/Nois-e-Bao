@@ -86,6 +86,18 @@ class TestBinaryPathAndCommand:
         cmd = ytdlp_binary.ytdlp_command()
         assert cmd[-2:] == ["-m", "yt_dlp"]
 
+    def test_command_passes_cookies_when_the_file_exists(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(ytdlp_binary, "get_data_directory", lambda: str(tmp_path))
+        monkeypatch.setattr(ytdlp_binary, "is_windows", lambda: False)
+        (tmp_path / "cookies.txt").write_text("# Netscape HTTP Cookie File\n")
+        cmd = ytdlp_binary.ytdlp_command()
+        assert cmd[-2:] == ["--cookies", str(tmp_path / "cookies.txt")]
+
+    def test_command_has_no_cookies_without_the_file(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(ytdlp_binary, "get_data_directory", lambda: str(tmp_path))
+        monkeypatch.setattr(ytdlp_binary, "is_windows", lambda: False)
+        assert "--cookies" not in ytdlp_binary.ytdlp_command()
+
 
 class TestEnsureBinary:
     """ensure_ytdlp_binary short-circuits and never raises."""
@@ -177,3 +189,48 @@ class TestDownloadAndVerify:
         with patch("requests.get", side_effect=requests.ConnectionError("boom")):
             assert ytdlp_binary._download_and_verify("yt-dlp_linux", dest) is False
         assert not os.path.exists(dest)
+
+
+class TestCookies:
+    """The YouTube login handed to yt-dlp: an imported file, else a browser's."""
+
+    @pytest.fixture(autouse=True)
+    def _data_dir(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(ytdlp_binary, "get_data_directory", lambda: str(tmp_path))
+        monkeypatch.setattr(ytdlp_binary, "is_windows", lambda: False)
+        monkeypatch.setattr(ytdlp_binary, "_cookies_browser", "")
+
+    GOOD = b"# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tabc\n"
+
+    def test_chosen_browser_is_passed_to_yt_dlp(self):
+        ytdlp_binary.set_cookies_browser("firefox")
+        assert ytdlp_binary.ytdlp_command()[-2:] == ["--cookies-from-browser", "firefox"]
+
+    def test_unknown_browser_is_ignored(self):
+        ytdlp_binary.set_cookies_browser("firefox; rm -rf /")
+        assert "--cookies-from-browser" not in ytdlp_binary.ytdlp_command()
+
+    def test_imported_file_wins_over_the_browser(self):
+        ytdlp_binary.set_cookies_browser("firefox")
+        assert ytdlp_binary.save_cookies_file(self.GOOD) is True
+        cmd = ytdlp_binary.ytdlp_command()
+        assert "--cookies" in cmd
+        assert "--cookies-from-browser" not in cmd
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            b"just some text",
+            b"# Netscape HTTP Cookie File\n.example.org\tTRUE\t/\tTRUE\t0\tSID\tabc\n",
+            b"\xff\xfe not utf-8",
+            b"# Netscape HTTP Cookie File\n.youtube.com " + b"x" * 1_000_001,
+        ],
+    )
+    def test_refuses_files_that_are_not_youtube_cookies(self, data):
+        assert ytdlp_binary.save_cookies_file(data) is False
+        assert ytdlp_binary.has_cookies_file() is False
+
+    def test_remove_deletes_the_file(self):
+        ytdlp_binary.save_cookies_file(self.GOOD)
+        ytdlp_binary.remove_cookies_file()
+        assert ytdlp_binary.has_cookies_file() is False

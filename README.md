@@ -1,4 +1,4 @@
-# 🎤 PalcoLivre
+# 🎤 Nóis é Bão
 
 > Plataforma de karaokê 100% gratuita e de código aberto: YouTube + arquivos locais, fila pelo celular via QR Code e pontuação real por microfone.
 
@@ -14,7 +14,7 @@
 
 ## 📖 Sobre
 
-O **PalcoLivre** é uma plataforma de karaokê **100% gratuita e de código aberto**, construída sobre a base sólida do **PiKaraoke** e turbinada com os melhores recursos de **VS Karaoke 5.0**, **Frank Karaoke**, **PWA Karaoke**, **Karaokeando** e **UltraStar Deluxe**.
+O **Nóis é Bão** é uma plataforma de karaokê **100% gratuita e de código aberto**, construída sobre a base sólida do **PiKaraoke** e turbinada com os melhores recursos de **VS Karaoke 5.0**, **Frank Karaoke**, **PWA Karaoke**, **Karaokeando** e **UltraStar Deluxe**.
 
 ## ✨ Funcionalidades
 
@@ -70,20 +70,20 @@ docs/                   # documentação e imagens
 scripts/                # utilitários
 tests/                  # testes (Python e JavaScript)
 musicas/                # suas músicas locais (.mp4, .mkv, .avi, .mp3+.cdg, .zip)
-iniciar_palcolivre.bat  # inicia o app sem instalar (também há o .ps1)
+iniciar_noisebao.bat  # inicia o app sem instalar (também há o .ps1)
 ```
 
 ## 📥 Instalação
 
-1. Baixe **`PalcoLivre-<versão>-setup.exe`** na [última release](https://github.com/HeitorBoracine/Palco-Livre/releases/latest).
-2. Execute o instalador. Ele instala só para o seu usuário (não pede senha de administrador), prepara o FFmpeg, o Python e as dependências (precisa de internet, leva alguns minutos) e cria os atalhos **Palco Livre** no Menu Iniciar e na Área de Trabalho.
-3. Abra o **Palco Livre**. Suas músicas ficam em `Documentos\PalcoLivre\musicas`.
+1. Baixe **`NoisEBao-<versão>-setup.exe`** na [última release](https://github.com/HeitorBoracine/Nois-e-Bao/releases/latest).
+2. Execute o instalador. Ele instala só para o seu usuário (não pede senha de administrador), prepara o FFmpeg, o Python e as dependências (precisa de internet, leva alguns minutos) e cria os atalhos **Nóis é Bão** no Menu Iniciar e na Área de Trabalho.
+3. Abra o **Nóis é Bão**. Suas músicas ficam em `Documentos\NoisEBao\musicas` (quem já usava antes do nome novo continua com `Documentos\PalcoLivre\musicas`).
 
 > O Windows pode mostrar o aviso "O Windows protegeu o computador" (SmartScreen), porque o instalador não é assinado digitalmente. Clique em **Mais informações → Executar assim mesmo**.
 
 ## 🚀 Como executar em desenvolvimento
 
-1. Dê um **duplo clique** em `iniciar_palcolivre.bat` (ou execute `.\iniciar_palcolivre.ps1` no PowerShell).
+1. Dê um **duplo clique** em `iniciar_noisebao.bat` (ou execute `.\iniciar_noisebao.ps1` no PowerShell).
 2. A tela da TV abrirá em `http://localhost:5555/splash` (arraste para a TV via HDMI ou transmita a aba pelo Chrome para o Chromecast).
 3. No notebook, abra o **Modo Operador** em `http://localhost:5555/operator`.
 4. Os convidados conectam no Wi-Fi e escaneiam o **QR Code** que aparece na TV!
@@ -94,7 +94,7 @@ iniciar_palcolivre.bat  # inicia o app sem instalar (também há o .ps1)
 
 > **Importante:** Nunca devolva o áudio do microfone para a caixa via Bluetooth (o Bluetooth causa atraso de ~200ms na voz).
 
-No **PalcoLivre**, a captura de microfone do servidor é **somente para análise e pontuação** (não devolve o som para a caixa):
+No **Nóis é Bão**, a captura de microfone do servidor é **somente para análise e pontuação** (não devolve o som para a caixa):
 1. Use um **divisor Y P10** na saída do receptor dos seus 2 microfones:
    * **Ponta 1:** continua plugada direto na **Caixa de Som** (sua voz sai ao vivo com atraso ZERO!).
    * **Ponta 2:** entra numa **plaquinha de som USB (entrada Mic P2)** ligada no notebook.
@@ -115,12 +115,12 @@ Suas músicas (`musicas/`), o ambiente `.venv` e suas configurações não são 
 
 ## 📌 Observações
 
-- O PalcoLivre é um projeto **derivado** do PiKaraoke; o nome interno do pacote Python continua sendo `pikaraoke`.
+- O Nóis é Bão é um projeto **derivado** do PiKaraoke; o nome interno do pacote Python continua sendo `pikaraoke`.
 - Mais detalhes de desenvolvimento em [`docs/development.md`](docs/development.md) e no [`CHANGELOG`](pikaraoke/CHANGELOG.md).
 
 ## 📜 Licença e créditos
 
-O PalcoLivre é um projeto derivado do [PiKaraoke](https://github.com/vicwomg/pikaraoke) (Vic Wong e colaboradores) e é distribuído sob a **GNU GPL v3**, a mesma licença do projeto original. Veja o arquivo [`LICENSE`](LICENSE). Recursos inspirados em VS Karaoke 5.0, Frank Karaoke, PWA Karaoke, Karaokeando e UltraStar Deluxe.
+O Nóis é Bão é um projeto derivado do [PiKaraoke](https://github.com/vicwomg/pikaraoke) (Vic Wong e colaboradores) e é distribuído sob a **GNU GPL v3**, a mesma licença do projeto original. Veja o arquivo [`LICENSE`](LICENSE). Recursos inspirados em VS Karaoke 5.0, Frank Karaoke, PWA Karaoke, Karaokeando e UltraStar Deluxe.
 
 ## 👤 Autor
 

@@ -162,7 +162,7 @@ def get_data_directory() -> str:
     Returns:
         Path to the data directory.
     """
-    override = os.environ.get("PALCOLIVRE_DATA_DIR")
+    override = os.environ.get("NOISEBAO_DATA_DIR")
     if override:
         # Windows installer: keeps everything inside the program folder for a clean uninstall
         path = override

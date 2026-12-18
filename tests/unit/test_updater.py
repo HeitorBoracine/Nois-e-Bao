@@ -85,7 +85,7 @@ def test_dependencies_are_installed_without_reinstalling_the_running_project(tmp
 def _fake_install(tmp_path: Path) -> Path:
     launcher = tmp_path / "build_scripts" / "install"
     launcher.mkdir(parents=True)
-    (launcher / "PalcoLivre.vbs").write_text("")
+    (launcher / "NoisEBao.vbs").write_text("")
     return tmp_path
 
 
@@ -98,7 +98,7 @@ def test_relaunch_goes_through_the_hidden_launcher_and_ends_the_old_run(tmp_path
 
     assert cmd[0].lower().endswith("wscript.exe")
     assert "//B" in cmd
-    assert cmd[-2].endswith("PalcoLivre.vbs")
+    assert cmd[-2].endswith("NoisEBao.vbs")
     assert cmd[-1] == "--fresh"
 
 
@@ -118,8 +118,8 @@ def test_installed_update_restarts_the_app_by_itself(tmp_path):
     (root / "pyproject.toml").write_text("")
     zip_path = tmp_path / "rel.zip"
     with zipfile.ZipFile(zip_path, "w") as z:
-        z.writestr("PalcoLivre-9.9.9/pikaraoke/version.py", '__version__ = "9.9.9"\n')
-        z.writestr("PalcoLivre-9.9.9/pyproject.toml", "")
+        z.writestr("NoisEBao-9.9.9/pikaraoke/version.py", '__version__ = "9.9.9"\n')
+        z.writestr("NoisEBao-9.9.9/pyproject.toml", "")
     on_installed = patch.object(updater, "_download", side_effect=lambda url, dest: dest.write_bytes(zip_path.read_bytes()))
     restarted: list[bool] = []
 

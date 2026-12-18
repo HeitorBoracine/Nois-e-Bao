@@ -88,17 +88,93 @@ def binary_path() -> str:
     return os.path.join(get_data_directory(), name)
 
 
+# Browsers yt-dlp can read cookies from that the settings page offers. The value
+# reaches a command line, so anything outside this list is ignored.
+COOKIE_BROWSERS = ("firefox", "chrome", "edge", "brave")
+_cookies_browser = ""
+
+_COOKIE_FILE_HEADERS = ("# Netscape HTTP Cookie File", "# HTTP Cookie File")
+_MAX_COOKIES_BYTES = 1_000_000
+
+
+def set_cookies_browser(browser: str) -> None:
+    """Choose the browser whose YouTube login yt-dlp borrows; "" for none."""
+    global _cookies_browser
+    _cookies_browser = browser if browser in COOKIE_BROWSERS else ""
+
+
+def cookies_path() -> str:
+    """Return where an optional cookies.txt is read from, present or not."""
+    return os.path.join(get_data_directory(), "cookies.txt")
+
+
+def has_cookies_file() -> bool:
+    """Whether a cookies.txt has been imported."""
+    return os.path.exists(cookies_path())
+
+
+def save_cookies_file(data: bytes) -> bool:
+    """Store an imported cookies.txt, refusing anything that does not look like one.
+
+    Returns False when the file is too large or is not a Netscape-format cookie
+    export that mentions YouTube or Google. Written whole or not at all, and
+    readable by the owner only: it is a login.
+    """
+    if len(data) > _MAX_COOKIES_BYTES:
+        return False
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    lines = text.splitlines()
+    if not lines or not lines[0].strip().startswith(_COOKIE_FILE_HEADERS):
+        return False
+    if "youtube.com" not in text and "google.com" not in text:
+        return False
+
+    path = cookies_path()
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+        if not is_windows():
+            os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except OSError as e:
+        logging.error(f"Could not save the cookies file: {e}")
+        return False
+    return True
+
+
+def remove_cookies_file() -> None:
+    """Delete an imported cookies.txt, if there is one."""
+    try:
+        os.remove(cookies_path())
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        logging.error(f"Could not remove the cookies file: {e}")
+
+
 def ytdlp_command() -> list[str]:
     """Return the command to invoke yt-dlp.
 
     Prefers the managed standalone binary once it is on disk; otherwise falls
     back to the pinned module. Resolved per call so a download that lands after
     startup is picked up without a restart.
+
+    A signed-in account is how YouTube is told the requests come from a person
+    when it asks for proof of one: an imported cookies.txt if there is one, else
+    the chosen browser's login. Every caller goes through here, so both reach
+    every yt-dlp call.
     """
     path = binary_path()
-    if os.path.exists(path):
-        return [path]
-    return [sys.executable, "-m", "yt_dlp"]
+    command = [path] if os.path.exists(path) else [sys.executable, "-m", "yt_dlp"]
+    if has_cookies_file():
+        command += ["--cookies", cookies_path()]
+    elif _cookies_browser:
+        command += ["--cookies-from-browser", _cookies_browser]
+    return command
 
 
 def ensure_ytdlp_binary() -> tuple[str | None, bool]:

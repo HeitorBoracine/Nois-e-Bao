@@ -282,6 +282,8 @@ def test_preference_manager_defaults_exist():
         "include_non_karaoke",
         "limit_user_songs_by",
         "youtube_suggestions_count",
+        "collapsible_suggestions",
+        "youtube_cookies_browser",
         "enable_fair_queue",
         "cdg_pixel_scaling",
         "avsync",

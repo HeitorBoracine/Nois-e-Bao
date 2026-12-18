@@ -564,7 +564,7 @@
 		{% endif %}
 
 		// --------------------------------------------------------------
-		// PalcoLivre Guest Live Interaction (Reactions, Votes, Comments)
+		// Nóis é Bão Guest Live Interaction (Reactions, Votes, Comments)
 		// --------------------------------------------------------------
 		var myVoteStars = 0;
 		// Who a reaction or vote is aimed at: "" = everyone, or a singer's id.
@@ -647,6 +647,9 @@
 		function renderHomeVotes(v) {
 			lastVotes = v;
 			if (!v || !v.votes_count) {
+				// A new song starts with no votes: the stars given to the last one are gone.
+				myVotesByTarget = {};
+				paintStars();
 				$("#home-votes-info").text("Seja o primeiro a votar nesta apresentação!");
 			} else {
 				var inside = (scoringMode === "party" ? v.audience_score + " pts · " : "") + v.votes_count + " voto(s)";
@@ -663,8 +666,10 @@
 			$feed.children().slice(6).remove();
 		}
 
-		$.get(window.pikaraokeConfig.basePath + "/api/party/state", function (st) {
+		$.get(window.pikaraokeConfig.basePath + "/api/party/state", { voter: getUserCookie() || "convidado" }, function (st) {
 			renderHomeVotes(st.votes);
+			myVotesByTarget = st.my_votes || {};
+			paintStars();
 			$("#home-comments-feed").empty();
 			(st.comments || []).slice(-6).forEach(appendHomeComment);
 		});
@@ -683,6 +688,18 @@
 			}
 		});
 
+		// While the song loads the controls are locked: a tap on one shakes it. The controls
+		// let the tap through, so the one under the finger is found by position.
+		$("#party-live-box").on("click", function (e) {
+			if (!$(this).hasClass("is-locked")) return;
+			var hit = $(this).find("button, input").filter(function () {
+				var r = this.getBoundingClientRect();
+				return r.width > 0 && e.clientX >= r.left && e.clientX <= r.right &&
+					e.clientY >= r.top && e.clientY <= r.bottom;
+			}).get(0);
+			if (hit) window.shakeDenied(hit);
+		});
+
 		$(".party-reaction-btn").on("click", function () {
 			var reaction = $(this).data("reaction");
 			var sender = getUserCookie() || "Convidado";
@@ -696,7 +713,7 @@
 			var voter = getUserCookie() || "convidado";
 			window.socket.emit("party_vote", { stars: myVoteStars, voter: voter, target: voteTarget });
 			var who = voteTarget ? ($("#vote-target-chips .is-active").text() || "o cantor") : "";
-			showNotification("Você deu " + myVoteStars + " estrela(s)" + (who ? " para " + who : "") + "!", "is-warning", 2000);
+			showNotification("Você deu " + myVoteStars + " estrela(s)" + (who ? " para " + who : "") + "!", "is-warning", 2000, "vote");
 		});
 
 		$("#home-comment-form").on("submit", function (e) {

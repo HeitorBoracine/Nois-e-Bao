@@ -1,4 +1,4 @@
-"""Real-time vocal pitch detection & scoring engine for PalcoLivre.
+"""Real-time vocal pitch detection & scoring engine for Nóis é Bão.
 
 Combines proven DSP and karaoke scoring techniques from:
 - Frank Karaoke (IIR 200-3500 Hz bandpass filter, YIN pitch detection with
@@ -911,7 +911,11 @@ class LiveScoringEngine:
     # Per-singer live cards (several phones singing at once)
     # ------------------------------------------------------------------
 
+    # No frames for this long: the card shows as paused (a locked phone, a tab switch).
     SINGER_STALE_S = 2.0
+    # No frames for this long: the singer has left, and the card goes. A phone that comes
+    # back within it resumes where it was.
+    SINGER_GONE_S = 20.0
     # Frames already on their way when the phone said its mic was off must not bring the card back.
     STOP_GRACE_S = 1.5
 
@@ -1013,7 +1017,7 @@ class LiveScoringEngine:
         # Singers who went quiet leave the cards but stay in the song's record,
         # so their final score is still there when the song ends.
         ordered = sorted(
-            (v for v in self._singers.values() if now - v["seen"] <= self.SINGER_STALE_S),
+            (v for v in self._singers.values() if now - v["seen"] <= self.SINGER_GONE_S),
             key=lambda v: v["joined"],
         )
         return [
@@ -1024,7 +1028,8 @@ class LiveScoringEngine:
                 "score": ramped_percent(v["sum"], v["frames"]),
                 "live": int(round(v["ema"] * 100)) if v["ema_init"] else 0,
                 "streak": v["streak"],
-                "singing": v["singing"],
+                "singing": v["singing"] and now - v["seen"] <= self.SINGER_STALE_S,
+                "paused": now - v["seen"] > self.SINGER_STALE_S,
             }
             for v in ordered
         ]

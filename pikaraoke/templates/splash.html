@@ -23,6 +23,13 @@
     hideSessionName: "{{ hide_session_name }}" == 'True',
     translations: {
       socketConnectionLost: {{ _('Connection lost. Is the server still running?') | tojson }},
+      resume: {{ _('Resume') | tojson }},
+      pause: {{ _('Pause') | tojson }},
+      noPermission: {{ _("You don't have permission to do that") | tojson }},
+      openSettings: {{ _('Open settings') | tojson }},
+      youtubeSuggestion: {{ _('YouTube suggestion') | tojson }},
+      oneStar: {{ _('{n} star') | tojson }},
+      manyStars: {{ _('{n} stars') | tojson }},
       unsupportedBrowser: {{ _('This browser is not fully supported. You may experience streaming issues. Please use Chrome/Safari/Firefox/Edge for best results.') | tojson }},
     },
     qrCodeUrl: "{{ url_for('images.qrcode') }}",
@@ -45,7 +52,7 @@
       style="margin-bottom: 5px"
     ></p>
     <div class="has-text-success">
-      <span class="icon is-text-size mr-1"><i class="ph ph-microphone-stage" title="Cantor atual"></i></span>
+      <span class="icon is-text-size mr-1"><i class="ph ph-user" title="Adicionada por"></i></span>
       <span id="now-playing-singer"></span>
       <br />
       <span class="timestamp is-size-6">
@@ -58,7 +65,7 @@
 
 <div id="logo-container">
   <div>
-    <img class="logo" src="{{ url_for('images.logo') }}" alt="Palco Livre"
+    <img class="logo" src="{{ url_for('images.logo') }}" alt="Nóis é Bão"
       style="max-width: min(640px, 82vw); width: 600px; height: auto{% if hide_logo %}; display: none{% endif %}" />
     {% set session_name = active_session_name() %}
     <div id="session-name" class="stroke"
@@ -117,10 +124,7 @@
     </b>
     <span id="up-next-song"></span>
     <div class="has-text-success">
-      <b class="has-text-white"
-        >{# MSG: Label for the next singer in the queue. #}
-        {% trans %}Next singer:{% endtrans %} </b
-      >&nbsp;<span class="icon is-text-size mr-1"><i class="ph ph-microphone-stage" title="Próximo cantor"></i></span
+      <span class="icon is-text-size mr-1"><i class="ph ph-user" title="Adicionada por"></i></span
       ><span id="up-next-singer"></span>
     </div>
   </div>
@@ -151,7 +155,7 @@
 	<canvas id="fireworks"></canvas>
 </div>
 
-<!-- PalcoLivre TV Overlays: Live Pitch HUD, Reactions, and Live Comments -->
+<!-- Nóis é Bão TV Overlays: Live Pitch HUD, Reactions, and Live Comments -->
 <div id="live-scoring-hud">{# One card per singer, stacked on the right; filled by splash.js #}</div>
 <div id="party-reactions-layer"></div>
 <div id="party-comments-layer"></div>
@@ -205,6 +209,50 @@
 
 
 <div id="splash-notification"></div>
+
+{# Right-click menu on the playing video, in the look of the app's options menus.
+   Filled and positioned by setupVideoContextMenu() in splash.js. #}
+<div class="modal queue-sheet-modal" id="video-context-menu">
+  <div class="modal-background"></div>
+  <div class="queue-sheet-card">
+    <header class="queue-sheet-head">
+      <div class="queue-sheet-head-text">
+        <p class="queue-sheet-title" id="vcm-title"></p>
+        <p class="queue-sheet-sub" id="vcm-singer"></p>
+      </div>
+    </header>
+    <div class="queue-sheet-body">
+      <a class="queue-sheet-item" href="#" data-action="pause">
+        <span class="sheet-icon is-gold"><i class="ph ph-pause" id="vcm-pause-icon"></i></span>
+        <span class="sheet-text"><b id="vcm-pause-label">{% trans %}Pause{% endtrans %}</b></span>
+      </a>
+      <a class="queue-sheet-item" href="#" data-action="back">
+        <span class="sheet-icon is-blue"><i class="ph ph-rewind"></i></span>
+        {# MSG: Right-click menu on the video: jump 10 seconds back. #}
+        <span class="sheet-text"><b>{% trans %}Back 10 seconds{% endtrans %}</b></span>
+      </a>
+      <a class="queue-sheet-item" href="#" data-action="forward">
+        <span class="sheet-icon is-blue"><i class="ph ph-fast-forward"></i></span>
+        {# MSG: Right-click menu on the video: jump 10 seconds ahead. #}
+        <span class="sheet-text"><b>{% trans %}Forward 10 seconds{% endtrans %}</b></span>
+      </a>
+      <a class="queue-sheet-item" href="#" data-action="restart">
+        <span class="sheet-icon is-blue"><i class="ph ph-arrow-counter-clockwise"></i></span>
+        <span class="sheet-text"><b>{% trans %}Restart{% endtrans %}</b></span>
+      </a>
+      <a class="queue-sheet-item" href="#" data-action="previous" id="vcm-previous" style="display: none">
+        <span class="sheet-icon is-green"><i class="ph ph-skip-back"></i></span>
+        {# MSG: Right-click menu on the video: play the song sung before this one. #}
+        <span class="sheet-text"><b>{% trans %}Previous song{% endtrans %}</b><small id="vcm-previous-title"></small></span>
+      </a>
+      <a class="queue-sheet-item" href="#" data-action="next" id="vcm-next" style="display: none">
+        <span class="sheet-icon is-green"><i class="ph ph-skip-forward"></i></span>
+        {# MSG: Right-click menu on the video: play the next song in the queue. #}
+        <span class="sheet-text"><b>{% trans %}Next song{% endtrans %}</b><small id="vcm-next-title"></small></span>
+      </a>
+    </div>
+  </div>
+</div>
 
 <div class="fw-fh-container">
   <div id="screensaver" style="visibility: hidden; --pikaraoke-logo-url: url('{{ url_for("images.logo") }}');">
@@ -434,6 +482,10 @@
     --bulma-notification-padding: 0.4em 0.75em;
     border: 2px solid black;
     pointer-events: none;
+  }
+  /* The one part of a toast that can be clicked: the button it may carry. */
+  #splash-notification .notification .toast-action {
+    pointer-events: auto;
   }
 </style>
 

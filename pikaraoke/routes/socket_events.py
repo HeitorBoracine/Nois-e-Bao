@@ -329,7 +329,7 @@ def setup_socket_events(socketio):
         socketio.emit("mic_update", data)
 
     # ------------------------------------------------------------------
-    # PalcoLivre live social & scoring socket events
+    # Nóis é Bão live social & scoring socket events
     # ------------------------------------------------------------------
 
     @open_to_room("party_reaction")

@@ -108,6 +108,25 @@ def test_a_new_song_starts_every_singer_from_scratch():
     assert engine.finalize_singers(lambda _id: (None, 0), lambda _id: (0, 0)) == []
 
 
+def test_a_silent_phone_keeps_its_card_paused_until_it_is_gone():
+    import time
+
+    from pikaraoke.lib.scoring_engine import LiveScoringEngine
+
+    engine = LiveScoringEngine()
+    engine.start_song("p1")
+    engine.track_singer("a", "Ana", pitch_hz=220.0, confidence=0.9, rms=0.2)
+    seen = engine._singers["a"]["seen"]
+
+    live = engine._singers_cards_locked(seen)[0]
+    assert live["paused"] is False
+
+    locked = engine._singers_cards_locked(seen + engine.SINGER_STALE_S + 1)[0]
+    assert locked["paused"] is True and locked["singing"] is False
+
+    assert engine._singers_cards_locked(seen + engine.SINGER_GONE_S + 1) == []
+
+
 def test_a_late_frame_does_not_bring_back_a_card_after_the_mic_stopped():
     from pikaraoke.lib.scoring_engine import LiveScoringEngine
 

@@ -15,6 +15,7 @@ from pikaraoke.lib.current_app import (
 )
 from pikaraoke.lib.get_platform import is_linux, is_running_in_docker
 from pikaraoke.lib.preference_manager import SINGER_CARD_PREFERENCES
+from pikaraoke.lib.ytdlp_binary import COOKIE_BROWSERS
 
 _ = flask_babel.gettext
 
@@ -65,6 +66,9 @@ def settings():
         max_video_resolution=k.preferences.get_or_default("max_video_resolution"),
         show_direct_download=k.preferences.get_or_default("show_direct_download"),
         youtube_suggestions_count=k.preferences.get_or_default("youtube_suggestions_count"),
+        collapsible_suggestions=k.preferences.get_or_default("collapsible_suggestions"),
+        youtube_cookies_browser=k.preferences.get_or_default("youtube_cookies_browser"),
+        cookie_browsers=COOKIE_BROWSERS,
         complete_transcode_before_play=k.complete_transcode_before_play,
         avsync=k.avsync,
         autoplay=k.autoplay,

@@ -339,7 +339,7 @@
 				confirmIcon: "ph-trash",
 				danger: true
 			}).done(function () {
-				var params = $.param({ scope: "session", session: uuid });
+				var params = $.param({ session: uuid });
 				$.ajax({ url: "{{ url_for('sessions_api.reset_history') }}?" + params, type: "DELETE" })
 					.done(loadSessions);
 			});

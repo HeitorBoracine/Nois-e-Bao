@@ -478,7 +478,7 @@ class TestDownloadManagerRetry:
         lines = [
             'WARNING: "-f mp4" selects the best pre-merged mp4 format\n',
             "[info] fAzCnCwJO5c: Downloading 1 format(s): 18\n",
-            "ERROR: unable to download video data: HTTP Error 403: Forbidden\n",
+            "ERROR: unable to download video data: the stream stalled\n",
         ]
         process = MagicMock()
         process.stdout.readline.side_effect = (lines + [""]) * MAX_DOWNLOAD_ATTEMPTS
@@ -490,7 +490,7 @@ class TestDownloadManagerRetry:
 
         assert (
             download_manager.download_errors[0]["error"]
-            == "unable to download video data: HTTP Error 403: Forbidden"
+            == "unable to download video data: the stream stalled"
         )
 
     @patch("flask_babel._", side_effect=lambda x: x)
@@ -534,13 +534,23 @@ class TestSummariseYtdlFailure:
         "[youtube] Extracting URL: https://www.youtube.com/watch?v=fAzCnCwJO5c\n"
         "[youtube] fAzCnCwJO5c: Downloading android vr player API JSON\n"
         "[info] fAzCnCwJO5c: Downloading 1 format(s): 18\n"
-        "ERROR: unable to download video data: HTTP Error 403: Forbidden\n"
+        "ERROR: unable to download video data: the stream stalled\n"
     )
 
     def test_picks_the_error_line_out_of_the_transcript(self):
         assert (
             _summarise_ytdl_failure(self.REAL_OUTPUT)
-            == "unable to download video data: HTTP Error 403: Forbidden"
+            == "unable to download video data: the stream stalled"
+        )
+
+    def test_a_known_failure_is_put_in_plain_words(self):
+        """The card says what a person can act on, not yt-dlp's wording."""
+        assert (
+            _summarise_ytdl_failure("ERROR: unable to download video data: HTTP Error 403: Forbidden\n")
+            == "YouTube refused access (error 403). Try again later."
+        )
+        assert "robot" in _summarise_ytdl_failure(
+            "ERROR: [youtube] abc: Sign in to confirm you\u2019re not a bot\n"
         )
 
     def test_falls_back_to_the_last_line_when_nothing_is_flagged(self):

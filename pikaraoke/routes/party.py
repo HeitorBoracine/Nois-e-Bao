@@ -1,4 +1,4 @@
-"""HTML page routes for PalcoLivre (Playlists, Leaderboard, Operator Deck, Mobile Mic)."""
+"""HTML page routes for Nóis é Bão (Playlists, Leaderboard, Operator Deck, Mobile Mic)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-﻿# PalcoLivre — Inicializador Rápido para Windows (PowerShell)
+﻿# Nóis é Bão — Inicializador Rápido para Windows (PowerShell)
 $ErrorActionPreference = "Stop"
 $ProjectDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $VenvPython = Join-Path $ProjectDir ".venv\Scripts\python.exe"
@@ -7,8 +7,8 @@ $SongsDir = Join-Path $ProjectDir "musicas"
 # Recarrega o PATH do sistema: programas instalados depois que o terminal abriu (ex.: FFmpeg) ficam visiveis
 $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
 
-# FFmpeg/Deno/uv: usa os da pasta do projeto ou os da versao instalada do Palco Livre, se existirem
-foreach ($base in @((Join-Path $ProjectDir "tools"), (Join-Path $env:LOCALAPPDATA "Programs\PalcoLivre\tools"))) {
+# FFmpeg/Deno/uv: usa os da pasta do projeto ou os da versao instalada do Nóis é Bão, se existirem
+foreach ($base in @((Join-Path $ProjectDir "tools"), (Join-Path $env:LOCALAPPDATA "Programs\NoisEBao\tools"), (Join-Path $env:LOCALAPPDATA "Programs\PalcoLivre\tools"))) {
     foreach ($sub in @("ffmpeg", "deno", "uv")) {
         $dir = Join-Path $base $sub
         if (Test-Path $dir) { $env:Path = "$dir;$env:Path" }
@@ -43,7 +43,7 @@ if (-not $localIp) { $localIp = "localhost" }
 
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "   🎤 Palco Livre — Karaokê Open Source Completo (PT-BR)  " -ForegroundColor Yellow
+Write-Host "   🎤 Nóis é Bão — Karaokê Open Source Completo (PT-BR)  " -ForegroundColor Yellow
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "  Pasta de músicas locais : $SongsDir"
 Write-Host "  Tela da TV (/splash)    : http://localhost:5555/splash" -ForegroundColor Green
@@ -59,7 +59,7 @@ Write-Host ""
 # Com qualquer defeito, encerra tudo do programa e abre do zero.
 . (Join-Path $ProjectDir "build_scripts\install\instance.ps1")
 if (Invoke-SingleInstance -Root $ProjectDir -DataDir (Join-Path $env:APPDATA "pikaraoke")) {
-    Write-Host "O Palco Livre ja esta aberto e funcionando." -ForegroundColor Green
+    Write-Host "O Nóis é Bão ja esta aberto e funcionando." -ForegroundColor Green
     exit 0
 }
 
@@ -80,11 +80,11 @@ if (Test-Path $PikaraokeExe) {
 
 # Roda o servidor como processo filho para poder encerrar ele INTEIRO (com o ffmpeg e os
 # processos dele) ao fechar, mesmo que o Ctrl+C nao consiga parar o servidor sozinho.
-# Modo desenvolvimento: Ctrl+F5 numa pagina do Palco Livre pede para o servidor se reiniciar
+# Modo desenvolvimento: Ctrl+F5 numa pagina do Nóis é Bão pede para o servidor se reiniciar
 # (ele deixa um arquivo-sinal) e este laco sobe tudo de novo, ja com o codigo atualizado.
-$env:PALCOLIVRE_DEV = "1"
-$restartFlag = Join-Path $env:TEMP "palcolivre_restart.flag"
-$env:PALCOLIVRE_RESTART_FLAG = $restartFlag
+$env:NOISEBAO_DEV = "1"
+$restartFlag = Join-Path $env:TEMP "noisebao_restart.flag"
+$env:NOISEBAO_RESTART_FLAG = $restartFlag
 do {
     Remove-Item $restartFlag -ErrorAction SilentlyContinue
     $server = Start-Process -FilePath $exe -ArgumentList $exeArgs -NoNewWindow -PassThru
@@ -93,7 +93,7 @@ do {
         $exitCode = $server.ExitCode
     } finally {
         if (-not $server.HasExited) {
-            Write-Host "Encerrando o Palco Livre..." -ForegroundColor DarkYellow
+            Write-Host "Encerrando o Nóis é Bão..." -ForegroundColor DarkYellow
         }
         # Se o servidor ja saiu (reinicio pedido por ele), nao ha o que encerrar.
         if (-not $server.HasExited) {
@@ -103,6 +103,6 @@ do {
         }
     }
     $restart = Test-Path $restartFlag
-    if ($restart) { Write-Host "Reiniciando o Palco Livre..." -ForegroundColor Yellow }
+    if ($restart) { Write-Host "Reiniciando o Nóis é Bão..." -ForegroundColor Yellow }
 } while ($restart)
 exit $exitCode

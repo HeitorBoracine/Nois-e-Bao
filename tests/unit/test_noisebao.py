@@ -1,4 +1,4 @@
-"""Unit & integration tests for PalcoLivre extensions (DSP scoring, party features, routes)."""
+"""Unit & integration tests for Nóis é Bão extensions (DSP scoring, party features, routes)."""
 
 from __future__ import annotations
 
@@ -173,6 +173,25 @@ class TestPartyManager:
         assert summary["average_stars"] == 5.0
         assert summary["audience_score"] == 100
 
+    def test_a_vote_is_announced_with_who_gave_it(self, pm):
+        pm.cast_vote(5, voter_key="Ana")
+        pm.cast_vote(5, voter_key="Ana")  # the same stars again is not news
+        pm.cast_vote(3, voter_key="Ana")
+
+        casts = [p for ev, p in pm._test_events if ev == "party_vote_cast"]
+        assert [(c["sender"], c["stars"]) for c in casts] == [("Ana", 5), ("Ana", 3)]
+
+    def test_a_voter_gets_back_what_they_gave(self, pm):
+        pm.cast_vote(4, voter_key="Ana")
+        pm.cast_vote(2, voter_key="Ana", target="s1")
+        pm.cast_vote(5, voter_key="Bia")
+
+        assert pm.votes_of("ana") == {"": 4, "s1": 2}
+        assert pm.votes_of("nobody") == {}
+
+        pm.start_performance("next")
+        assert pm.votes_of("ana") == {}
+
     def test_playlists_crud_and_enqueue(self, pm, tmp_path):
         pl = pm.create_playlist("Churrasco", description="Clássicos", created_by="Heitor")
         assert pl["name"] == "Churrasco"
@@ -189,6 +208,28 @@ class TestPartyManager:
 
         assert pm.remove_playlist_item(pl["id"], item["id"]) is True
         assert pm.delete_playlist(pl["id"]) is True
+
+    def test_clear_scores_empties_the_leaderboard(self, pm):
+        pm.record_performance_score(
+            playback_id="pb-1",
+            session_name="",
+            singer_name="Ana",
+            song_title="A",
+            youtube_id="",
+            total_score=90,
+            mic_score=None,
+            audience_score=None,
+            reaction_bonus=0,
+            mode="party",
+            votes_count=0,
+            reactions_count=0,
+            used_mic=False,
+            used_reference=False,
+        )
+
+        pm.clear_scores()
+
+        assert pm.get_leaderboard()["top_singers"] == []
 
     def test_leaderboard_duet_and_tournament(self, pm):
         pm.start_tournament("Copa Churrasco")
@@ -253,7 +294,7 @@ class TestPartyRoutes:
 
         page_app = make_route_app(party_bp, [("/splash", "splash.splash")], admin=True)
         page_app.config["KARAOKE_INSTANCE"] = k
-        page_app.config["SITE_NAME"] = "PalcoLivre"
+        page_app.config["SITE_NAME"] = "NoisEBao"
 
         page_client = page_app.test_client()
         for path in ("/playlists", "/leaderboard", "/operator", "/mic"):
@@ -453,7 +494,7 @@ class TestOnlineStreamingMode:
             file_path="https://video.example/v.mp4",
             remote_video_url="https://video.example/v.mp4",
             remote_audio_url="https://audio.example/a.m4a",
-            remote_headers={"User-Agent": "PalcoLivreTest/1.0"},
+            remote_headers={"User-Agent": "NoisEBaoTest/1.0"},
             cdg_file_path=None,
             cdg_stream=None,
             file_extension=".mp4",

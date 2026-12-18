@@ -13,6 +13,7 @@ from gevent import Greenlet, spawn
 
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.get_platform import is_windows
+from pikaraoke.lib.i18n import N_, _
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.song_manager import SongManager
@@ -75,6 +76,44 @@ def _video_band_end(line: str, fallback: float) -> float:
 _TEMPLATED_PREFIXES = (PROGRESS_PREFIX, POSTPROCESS_PREFIX, SIZE_PREFIX)
 
 
+# What yt-dlp says for the failures people actually hit, matched by a lowercase fragment.
+# Anything not listed is shown as yt-dlp wrote it.
+_YTDL_FAILURES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (
+        ("not a bot", "confirm you"),
+        N_(
+            "YouTube asked to confirm you are not a robot. Try again later, or set up a "
+            "YouTube account in Settings."
+        ),
+    ),
+    (("confirm your age", "age-restricted"), N_("Age-restricted video: signing in to a YouTube account is required.")),
+    (("private video",), N_("Private video.")),
+    (
+        ("video unavailable", "this video is not available", "video is unavailable"),
+        N_("Video unavailable."),
+    ),
+    (("removed by the uploader", "has been removed", "account associated"), N_("The video was removed.")),
+    (("in your country", "geo restrict"), N_("The video is blocked in your country.")),
+    (("requested format is not available",), N_("The requested format is not available for this video.")),
+    (("http error 403",), N_("YouTube refused access (error 403). Try again later.")),
+    (("http error 429", "too many requests"), N_("Too many requests to YouTube (error 429). Wait a moment.")),
+    (
+        ("unable to download webpage", "getaddrinfo failed", "name resolution", "timed out"),
+        N_("Could not reach YouTube. Check the internet connection."),
+    ),
+    (("premieres in", "will begin in"), N_("This video has not premiered yet.")),
+)
+
+
+def describe_ytdl_failure(line: str) -> str:
+    """Put a yt-dlp failure line in the user's language when it is a known one."""
+    lowered = line.lower()
+    for fragments, message in _YTDL_FAILURES:
+        if any(fragment in lowered for fragment in fragments):
+            return _(message)
+    return line
+
+
 def _summarise_ytdl_failure(output: str) -> str:
     """Reduce yt-dlp's captured output to the line that says what went wrong.
 
@@ -85,13 +124,13 @@ def _summarise_ytdl_failure(output: str) -> str:
     for line in output.splitlines():
         stripped = line.strip()
         if stripped.startswith("ERROR:"):
-            return stripped.removeprefix("ERROR:").strip()
+            return describe_ytdl_failure(stripped.removeprefix("ERROR:").strip())
     tail = [
         stripped
         for line in output.splitlines()
         if (stripped := line.strip()) and not stripped.startswith(_TEMPLATED_PREFIXES)
     ]
-    return tail[-1] if tail else "Unknown error"
+    return describe_ytdl_failure(tail[-1]) if tail else _("Unknown error")
 
 
 def _use_spare_capacity(process: subprocess.Popen) -> None:
@@ -287,7 +326,7 @@ class DownloadManager:
             user: Username to attribute the download to.
             title: Display title (defaults to URL if not provided).
         """
-        from flask_babel import _
+        from pikaraoke.lib.i18n import _
 
         canonical_url = canonical_youtube_url(video_url)
         if canonical_url is None:
@@ -499,7 +538,7 @@ class DownloadManager:
         Returns:
             Return code from the download process (0 = success).
         """
-        from flask_babel import _
+        from pikaraoke.lib.i18n import _
 
         video_url = request["video_url"]
         enqueue = request["enqueue"]

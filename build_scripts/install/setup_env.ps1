@@ -1,4 +1,4 @@
-# Palco Livre: prepara o ambiente depois que o instalador copia os arquivos.
+# Nois e Bao: prepara o ambiente depois que o instalador copia os arquivos.
 # Baixa uv, FFmpeg e Deno e cria o .venv com todas as dependencias. Tudo fica dentro
 # da pasta do programa (tools, python, .venv, .uv-cache), para a desinstalacao ser
 # limpa. Roda escondido pelo instalador; o registro fica em install.log na mesma pasta.
@@ -35,7 +35,7 @@ function Install-Tool($name, $url, $exe) {
     Remove-Item $zip, $extract -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-Set-Content -Path $log -Value "Palco Livre - instalacao"
+Set-Content -Path $log -Value "Nois e Bao - instalacao"
 try {
     Install-Tool "uv" "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip" "uv.exe"
     Install-Tool "ffmpeg" "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.7z" "ffmpeg.exe"

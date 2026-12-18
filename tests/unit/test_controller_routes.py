@@ -42,7 +42,7 @@ class TestDevRestart:
 
     @patch("pikaraoke.routes.controller.threading.Timer")
     def test_restart_schedules_exit_in_dev_mode(self, mock_timer, client, monkeypatch):
-        monkeypatch.setenv("PALCOLIVRE_DEV", "1")
+        monkeypatch.setenv("NOISEBAO_DEV", "1")
 
         response = client.post("/api/dev/restart")
 
@@ -51,7 +51,7 @@ class TestDevRestart:
 
     @patch("pikaraoke.routes.controller.threading.Timer")
     def test_restart_is_not_found_outside_dev_mode(self, mock_timer, client, monkeypatch):
-        monkeypatch.delenv("PALCOLIVRE_DEV", raising=False)
+        monkeypatch.delenv("NOISEBAO_DEV", raising=False)
 
         response = client.post("/api/dev/restart")
 

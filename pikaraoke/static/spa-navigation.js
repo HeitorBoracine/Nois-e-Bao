@@ -338,7 +338,7 @@
     function logout() {
         // The next person (or the same one signing back in) starts with an empty search.
         delete window.__palcoSearchState;
-        try { sessionStorage.removeItem('palcolivre_search_state_v1'); } catch (_e) {}
+        try { sessionStorage.removeItem('noisebao_search_state_v1'); } catch (_e) {}
         Cookies.remove('user', { path: window.pikaraokeConfig.cookiePath });
         window.clearCurrentUser();
         if (window.spaNavigation) {
@@ -486,7 +486,6 @@
             basePath + '/quit',
             basePath + '/shutdown',
             basePath + '/reboot',
-            basePath + '/update_ytdl',
             basePath + '/expand_fs',
             basePath + '/api/clear_preferences',
             basePath + '/auth',

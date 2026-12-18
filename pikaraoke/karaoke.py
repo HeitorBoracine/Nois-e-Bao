@@ -10,7 +10,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import qrcode
-from flask_babel import _
+from pikaraoke.lib.i18n import _
 from qrcode.image.pure import PyPNGImage
 
 from pikaraoke.lib.download_manager import DownloadManager
@@ -44,7 +44,12 @@ from pikaraoke.lib.sound_manager import SoundManager
 from pikaraoke.lib.title_formatter import standardize_file_stem
 from pikaraoke.lib.url_prefix import append_base_path_to_url
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
-from pikaraoke.lib.youtube_stream import is_yt_stream_uri, parse_yt_stream_uri
+from pikaraoke.lib.ytdlp_binary import set_cookies_browser
+from pikaraoke.lib.youtube_stream import (
+    is_yt_stream_uri,
+    make_yt_stream_uri,
+    parse_yt_stream_uri,
+)
 from pikaraoke.lib.youtube_suggestions import SuggestionManager
 from pikaraoke.version import __version__ as VERSION
 
@@ -201,6 +206,7 @@ class Karaoke:
         # Initialize event system and preferences (foundation for all components)
         self.events = EventSystem()
         self.preferences = PreferenceManager(config_file_path, target=self)
+        set_cookies_browser(self.preferences.get_or_default("youtube_cookies_browser"))
 
         # Platform-specific initializations
         self.platform = get_platform()
@@ -312,7 +318,7 @@ class Karaoke:
         )
         self.sound_manager.start()
 
-        # PalcoLivre social, playlist, voting, and real-time vocal scoring engines
+        # Nóis é Bão social, playlist, voting, and real-time vocal scoring engines
         self.party_manager = PartyManager(db=self.db, emit_fn=self._emit_party_event)
         self.scoring_engine = LiveScoringEngine(emit_fn=self._emit_party_event)
         self.scoring_engine.is_song_sounding = lambda: (
@@ -577,12 +583,15 @@ class Karaoke:
         self.qr_code_path = os.path.join(data_dir, f"qrcode-{self.port}.png")
         img.save(self.qr_code_path)  # type: ignore[arg-type]
 
-    def send_notification(self, message: str, color: str = "primary") -> None:
+    def send_notification(
+        self, message: str, color: str = "primary", action: str | None = None
+    ) -> None:
         """Send a notification to the web interface.
 
         Args:
             message: Notification message text.
             color: Bulma color class (primary, warning, success, danger).
+            action: App path the toast offers a button to open, such as a settings section.
         """
         # Color should be bulma compatible: primary, warning, success, danger
         if self.preferences.get_or_default("hide_notifications"):
@@ -590,14 +599,18 @@ class Karaoke:
         # The splash stacks notifications client-side, so the server just fires
         # and keeps no slot to hold or clear.
         if self.socketio:
-            self.socketio.emit("notification", f"{message}::is-{color}", namespace="/")
+            payload = f"{message}::is-{color}" + (f"::{action}" if action else "")
+            self.socketio.emit("notification", payload, namespace="/")
 
-    def log_and_send(self, message: str, category: str = "info") -> None:
+    def log_and_send(
+        self, message: str, category: str = "info", action: str | None = None
+    ) -> None:
         """Log a message and send it as a notification.
 
         Args:
             message: Message to log and display.
             category: Message category (info, success, warning, danger).
+            action: App path the notification offers a button to open.
         """
         # Category should be one of: info, success, warning, danger
         if category == "success":
@@ -608,7 +621,7 @@ class Karaoke:
             self.send_notification(message, "warning")
         elif category == "danger":
             logging.error(message)
-            self.send_notification(message, "danger")
+            self.send_notification(message, "danger", action)
         else:
             logging.info(message)
             self.send_notification(message, "primary")
@@ -755,6 +768,22 @@ class Karaoke:
         self.events.emit("play_logged")
         return True
 
+    def clear_records(self, target: str) -> None:
+        """Erase usage records, for the admin who wants a clean slate.
+
+        target is one of RECORD_TARGETS. Singers go with their plays, which the
+        rows cannot outlive; sessions go with theirs, as in clear_all_history.
+        """
+        if target in ("scores", "all"):
+            self.party_manager.clear_scores()
+        if target in ("sessions", "all"):
+            self.play_history.clear_all_history()
+        elif target in ("plays", "singers"):
+            self.play_history.clear_all_plays()
+        if target in ("singers", "all"):
+            self.singer_manager.delete_all()
+        self.events.emit("play_logged")
+
     def _recue_current(self, semitones: int, reason: str) -> bool:
         """Re-enqueue the playing song at the head and end its stream.
 
@@ -837,6 +866,32 @@ class Karaoke:
         self.events.emit("notification", _("Skip: %s") % cued["title"], "info")
         return self.queue_manager.queue_edit(cued["file"], "delete")
 
+    def previous_song(self) -> dict[str, str] | None:
+        """The song sung before this one, when it can be played again: its file, title, singer.
+
+        A library file wins; otherwise a YouTube song is streamed again. None when there is
+        no earlier play, or its file is gone and it never came from YouTube.
+        """
+        play = self.play_history.get_previous_play()
+        if play is None:
+            return None
+        file = play["file_path"] if play["file_path"] and os.path.exists(play["file_path"]) else None
+        if file is None and play["youtube_id"]:
+            file = make_yt_stream_uri(play["youtube_id"], play["song_title"])
+        if file is None:
+            return None
+        return {"file": file, "title": play["song_title"], "user": play["performer"]}
+
+    def queue_previous(self) -> bool:
+        """Put the previous song at the head of the queue. Returns False when it cannot be."""
+        previous = self.previous_song()
+        if previous is None:
+            return False
+        result = self.queue_manager.enqueue(
+            previous["file"], previous["user"], add_to_front=True, log_action=False
+        )
+        return bool(result[0])
+
     def cancel_loading(self) -> bool:
         """Give up the song that is loading: it goes back where it was and the stage empties.
 
@@ -881,7 +936,7 @@ class Karaoke:
         self.running = False
 
     def _emit_party_event(self, event: str, payload: Any) -> None:
-        """Emit a PalcoLivre real-time Socket.IO event if SocketIO is attached."""
+        """Emit a Nóis é Bão real-time Socket.IO event if SocketIO is attached."""
         if self.socketio:
             self.socketio.emit(event, payload, namespace="/")
 
@@ -1190,7 +1245,16 @@ class Karaoke:
                             or self.song_manager.display_name_from_path(song["file"]),
                         )
                     elif result.error:
-                        self.log_and_send(result.error, "danger")
+                        self.log_and_send(
+                            result.error,
+                            "danger",
+                            action="/settings#youtube-account" if result.blocked else None,
+                        )
+                        if result.blocked:
+                            # Back to the head of the queue, waiting like a cancelled loading,
+                            # instead of failing through every song and suggestion in turn.
+                            self.playback_controller.autoplay_held = True
+                            self.queue_manager.restore(song)
 
                 self.playback_controller.end_if_overran()
                 self.playback_controller.log_output()

@@ -1,9 +1,9 @@
-"""Self-update from the GitHub releases of PalcoLivre.
+"""Self-update from the GitHub releases of Nóis é Bão.
 
 The flow is: ask GitHub for the latest release, compare it with the running
 version, and, if newer, download the release zip, copy it over the install and
 restart. Only runs for a source install (the package sits beside a
-pyproject.toml), which is how PalcoLivre is installed; a copy living in
+pyproject.toml), which is how Nóis é Bão is installed; a copy living in
 site-packages cannot be updated this way and says so.
 
 Safety rules:
@@ -37,7 +37,7 @@ import requests
 
 from pikaraoke.version import __version__
 
-GITHUB_REPO = "HeitorBoracine/Palco-Livre"
+GITHUB_REPO = "HeitorBoracine/Nois-e-Bao"
 RELEASE_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{GITHUB_REPO}/releases"
 
@@ -107,7 +107,7 @@ def _safe_url(url: str) -> bool:
 
 
 def _headers() -> dict[str, str]:
-    return {"Accept": "application/vnd.github+json", "User-Agent": "PalcoLivre-Updater"}
+    return {"Accept": "application/vnd.github+json", "User-Agent": "NoisEBao-Updater"}
 
 
 def check_for_update(force: bool = False) -> dict[str, Any]:
@@ -146,7 +146,7 @@ def check_for_update(force: bool = False) -> dict[str, Any]:
                 (
                     a.get("browser_download_url")
                     for a in data.get("assets", [])
-                    if re.fullmatch(r"PalcoLivre-.*\.zip", str(a.get("name", "")))
+                    if re.fullmatch(r"NoisEBao-.*\.zip", str(a.get("name", "")))
                 ),
                 None,
             )
@@ -219,7 +219,7 @@ def start_update(on_installed: Callable[[], None]) -> tuple[bool, str]:
 
 
 def _run_update(root: Path, url: str, version: str, on_installed: Callable[[], None]) -> None:
-    work = Path(tempfile.mkdtemp(prefix="palcolivre-update-"))
+    work = Path(tempfile.mkdtemp(prefix="noisebao-update-"))
     try:
         zip_path = work / "release.zip"
         _download(url, zip_path)
@@ -244,7 +244,7 @@ def _run_update(root: Path, url: str, version: str, on_installed: Callable[[], N
 
         with _lock:
             _check_cache["value"] = None
-        _set("restarting", f"Atualizado para a versão {version}. Reiniciando o Palco Livre…", 100)
+        _set("restarting", f"Atualizado para a versão {version}. Reiniciando o Nóis é Bão…", 100)
         on_installed()
     except Exception as exc:  # noqa: BLE001 - reported to the user, never raised to the thread
         logging.exception("Update failed")
@@ -393,7 +393,7 @@ _RELAUNCH_SCRIPT = (
     "subprocess.Popen(cmd, cwd=sys.argv[3], creationflags=flags, close_fds=True)\n"
 )
 
-_WINDOWS_LAUNCHER = Path("build_scripts") / "install" / "PalcoLivre.vbs"
+_WINDOWS_LAUNCHER = Path("build_scripts") / "install" / "NoisEBao.vbs"
 
 
 def relaunch_command() -> list[str]:
@@ -424,4 +424,4 @@ def spawn_relaunch(delay_s: float = 4.0) -> None:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    _set("restarting", "Reiniciando o Palco Livre…")
+    _set("restarting", "Reiniciando o Nóis é Bão…")

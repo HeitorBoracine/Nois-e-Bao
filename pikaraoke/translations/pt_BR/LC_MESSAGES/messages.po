@@ -165,7 +165,7 @@ msgstr "Atualizando o yt-dlp! Isso deve levar um ou dois minutos... "
 
 #: pikaraoke/routes/admin.py:126
 msgid "Exiting pikaraoke now!"
-msgstr "Encerrando o Palco Livre agora!"
+msgstr "Encerrando o Nóis é Bão agora!"
 
 #: pikaraoke/routes/admin.py:134
 msgid "Shutting down system now!"
@@ -173,7 +173,7 @@ msgstr "Desligando o sistema!"
 
 #: pikaraoke/routes/admin.py:137
 msgid "Shutdown failed: pikaraoke does not have permission to power off this system."
-msgstr "Falha ao desligar: o Palco Livre não tem permissão para desligar este sistema."
+msgstr "Falha ao desligar: o Nóis é Bão não tem permissão para desligar este sistema."
 
 #: pikaraoke/routes/admin.py:146
 msgid "Rebooting system now!"
@@ -181,7 +181,7 @@ msgstr "Reiniciando o sistema!"
 
 #: pikaraoke/routes/admin.py:149
 msgid "Reboot failed: pikaraoke does not have permission to restart this system."
-msgstr "Falha ao reiniciar: o Palco Livre não tem permissão para reiniciar este sistema."
+msgstr "Falha ao reiniciar: o Nóis é Bão não tem permissão para reiniciar este sistema."
 
 #: pikaraoke/routes/admin.py:159
 msgid "Expanding filesystem and rebooting system now!"
@@ -189,7 +189,7 @@ msgstr "Expandindo o sistema e reiniciando!"
 
 #: pikaraoke/routes/admin.py:161
 msgid "Expand failed: pikaraoke does not have permission to resize the filesystem."
-msgstr "Falha ao expandir: o Palco Livre não tem permissão para redimensionar o sistema de arquivos."
+msgstr "Falha ao expandir: o Nóis é Bão não tem permissão para redimensionar o sistema de arquivos."
 
 #: pikaraoke/routes/admin.py:165
 msgid "Cannot expand fs on non-raspberry pi devices!"
@@ -408,7 +408,7 @@ msgstr "Canção"
 # auto-translated
 #: pikaraoke/routes/sessions_api.py:305
 msgid "PiKaraoke - Play History"
-msgstr "Palco Livre - Histórico de Músicas"
+msgstr "Nóis é Bão - Histórico de Músicas"
 
 # auto-translated
 #: pikaraoke/routes/settings.py:33 pikaraoke/templates/base.html:795
@@ -477,7 +477,7 @@ msgstr "Teve emoção, teve garra — valeu demais! 🔥"
 
 #: pikaraoke/routes/splash.py:40
 msgid "Congratulations! That was unbelievable!"
-msgstr "ESPETACULAR! Que show incrível no Palco Livre! 🏆🔥"
+msgstr "ESPETACULAR! Que show incrível no Nóis é Bão! 🏆🔥"
 
 #: pikaraoke/routes/splash.py:41
 msgid "Wow, have you tried auditioning for The Voice?"
@@ -951,7 +951,7 @@ msgstr "Sobre"
 #: pikaraoke/templates/info.html:70
 #, python-brace-format
 msgid "PiKaraoke version {version}"
-msgstr "Palco Livre (motor v{version})"
+msgstr "Nóis é Bão (motor v{version})"
 
 #: pikaraoke/templates/info.html:72
 msgid "Find PiKaraoke on GitHub"
@@ -987,7 +987,7 @@ msgstr "Versão do FFmpeg"
 
 #: pikaraoke/templates/info.html:97
 msgid "Pikaraoke version:"
-msgstr "Versão do Palco Livre:"
+msgstr "Versão do Nóis é Bão:"
 
 #: pikaraoke/templates/info.html:100
 msgid "Copy"
@@ -1098,7 +1098,7 @@ msgstr "Tocar"
 
 #: pikaraoke/templates/queue.html:525 pikaraoke/templates/queue.html:682
 msgid "Pause"
-msgstr "Pausando"
+msgstr "Pausar"
 
 #: pikaraoke/templates/queue.html:606 pikaraoke/templates/settings.html:599
 msgid "Autoplay"
@@ -1244,7 +1244,7 @@ msgstr "Pesquise no YouTube por título, artista..."
 
 #: pikaraoke/templates/search.html:511
 msgid "Search"
-msgstr "Busca"
+msgstr "Buscar"
 
 #: pikaraoke/templates/search.html:521
 msgid "Include non-karaoke matches"
@@ -1418,7 +1418,7 @@ msgstr "Lista de exportação (texto)"
 
 #: pikaraoke/templates/settings.html:74
 msgid "Quit PiKaraoke"
-msgstr "Sair do Palco Livre"
+msgstr "Sair do Nóis é Bão"
 
 #: pikaraoke/templates/settings.html:76
 msgid "Are you sure you want to quit?"
@@ -1533,7 +1533,7 @@ msgstr "Login"
 # auto-translated
 #: pikaraoke/templates/settings.html:395
 msgid "Forgotten it? Restart PiKaraoke with --admin-password to set a new one."
-msgstr "Esqueceu a senha? Reinicie o Palco Livre com --admin-password para definir uma nova."
+msgstr "Esqueceu a senha? Reinicie o Nóis é Bão com --admin-password para definir uma nova."
 
 #: pikaraoke/templates/settings.html:407
 msgid "Splash screen"
@@ -1706,7 +1706,7 @@ msgstr "No Linux/Raspberry Pi, instale-o com:"
 # auto-translated
 #: pikaraoke/templates/settings.html:579
 msgid "and restart PiKaraoke."
-msgstr "e reinicie o Palco Livre."
+msgstr "e reinicie o Nóis é Bão."
 
 #: pikaraoke/templates/settings.html:593
 msgid "Autoplay, songs per singer and fair queue"
@@ -1875,7 +1875,7 @@ msgstr "Mantenha o servidor ativo: não é compatível com esta plataforma."
 # auto-translated
 #: pikaraoke/templates/settings.html:778
 msgid "Keep the server awake while PiKaraoke is running"
-msgstr "Manter o computador acordado enquanto o Palco Livre estiver aberto"
+msgstr "Manter o computador acordado enquanto o Nóis é Bão estiver aberto"
 
 #: pikaraoke/templates/settings.html:787
 msgid "YT-DLP update"
@@ -1901,7 +1901,7 @@ msgid ""
 "\t\t\t\t\t\t\tCheck the pikaraoke log for errors."
 msgstr ""
 "* O botão de atualização acima pode falhar se não houver permissão de escrita.\n"
-"\t\t\t\t\t\t\tVerifique o log do Palco Livre em caso de erro."
+"\t\t\t\t\t\t\tVerifique o log do Nóis é Bão em caso de erro."
 
 #: pikaraoke/templates/settings.html:807 pikaraoke/templates/settings.html:816
 msgid "Expand Raspberry Pi filesystem"
@@ -1959,7 +1959,7 @@ msgstr "Não puxe o plugue da tomada! Sempre desligue o servidor corretamente pa
 
 #: pikaraoke/templates/settings.html:902
 msgid "Quit Pikaraoke"
-msgstr "Sair do Palco Livre"
+msgstr "Sair do Nóis é Bão"
 
 #: pikaraoke/templates/settings.html:906
 msgid "Reboot System"
@@ -2063,10 +2063,6 @@ msgstr ""
 msgid "Up next:"
 msgstr "A seguir:"
 
-#: pikaraoke/templates/splash.html:102
-msgid "Next singer:"
-msgstr "Próximo cantor:"
-
 #: pikaraoke/templates/splash.html:122
 msgid "Your Score"
 msgstr "Sua nota"
@@ -2079,7 +2075,7 @@ msgid ""
 "      <a onClick=\"handleConfirmation()\">confirm</a>."
 msgstr ""
 "Por limitações do navegador, clique uma vez na tela para liberar o som e a reprodução automática dos vídeos. Caso "
-"contrário, o Palco Livre não conseguirá tocar. Clique no botão abaixo para <a "
+"contrário, o Nóis é Bão não conseguirá tocar. Clique no botão abaixo para <a "
 "onClick=\"handleConfirmation()\">confirmar</a>."
 
 #: pikaraoke/templates/splash.html:166
@@ -2130,10 +2126,216 @@ msgstr "Fila para cantor"
 msgid "Name of the singer"
 msgstr "Nome do cantor"
 
+msgid "Clear history"
+msgstr "Limpar histórico"
+
+msgid "Scoreboard, rankings, sessions and singers"
+msgstr "Placar, classificações, sessões e cantores"
+
+msgid "Scoreboard: every saved score, the podium and the tournament standings."
+msgstr "Placar: todas as notas salvas, o pódio e a classificação do torneio."
+
+msgid "Clear scoreboard"
+msgstr "Limpar placar"
+
+msgid "Song history and rankings: every song that was played and who sang it. Sessions are kept."
+msgstr "Histórico de músicas e classificações: toda música tocada e quem cantou. As sessões são mantidas."
+
+msgid "Clear song history"
+msgstr "Limpar histórico de músicas"
+
+msgid "Sessions: every session, with the plays inside them."
+msgstr "Sessões: todas as sessões, com as músicas dentro delas."
+
+msgid "Clear sessions"
+msgstr "Limpar sessões"
+
+msgid "Singers: every singer with their favourites and saved keys, and their plays."
+msgstr "Cantores: todos os cantores com favoritas e tons salvos, e as músicas que cantaram."
+
+msgid "Clear singers"
+msgstr "Limpar cantores"
+
+msgid "Everything above at once, back to a blank slate."
+msgstr "Tudo acima de uma vez, voltando do zero."
+
+msgid "Clear everything"
+msgstr "Limpar tudo"
+
+msgid "Delete the whole scoreboard, podium and tournament standings, for good?"
+msgstr "Apagar todo o placar, o pódio e a classificação do torneio, para sempre?"
+
+msgid "Delete the whole song history and rankings, for good?"
+msgstr "Apagar todo o histórico de músicas e as classificações, para sempre?"
+
+msgid "Delete every session and its plays, for good?"
+msgstr "Apagar todas as sessões e suas músicas, para sempre?"
+
+msgid "Delete every singer, with their favourites, saved keys and plays, for good?"
+msgstr "Apagar todos os cantores, com favoritas, tons salvos e músicas cantadas, para sempre?"
+
+msgid "Delete the scoreboard, song history, sessions and singers, for good?"
+msgstr "Apagar o placar, o histórico de músicas, as sessões e os cantores, para sempre?"
+
+msgid "Records erased"
+msgstr "Registros apagados"
+
+msgid "Unknown record type"
+msgstr "Tipo de registro desconhecido"
+
+msgid "Checking for a newer version..."
+msgstr "Verificando se há uma versão mais nova..."
+
+msgid "Up to date: version {version} is the latest."
+msgstr "Atualizado: a versão {version} é a mais recente."
+
+msgid "Update available: {latest} (installed: {installed})."
+msgstr "Atualização disponível: {latest} (instalada: {installed})."
+
+msgid "Could not check for updates (installed: {version}). You can still try updating."
+msgstr "Não foi possível verificar atualizações (instalada: {version}). Você ainda pode tentar atualizar."
+
+msgid "Downloading and installing the update..."
+msgstr "Baixando e instalando a atualização..."
+
+msgid "Checking the installed version..."
+msgstr "Conferindo a versão instalada..."
+
+msgid "Update complete: downloaded, installed and ready (version {version})."
+msgstr "Atualização concluída: baixada, instalada e pronta (versão {version})."
+
+msgid "The update did not finish (still on version {version}). Check the pikaraoke log for errors."
+msgstr "A atualização não terminou (continua na versão {version}). Veja o log do pikaraoke para ver os erros."
+
+msgid "Already up to date"
+msgstr "Já está atualizado"
+
+msgid "YouTube asked to confirm you are not a robot. Playback was paused so the queue is not used up; try again later, or set up a YouTube account in Settings."
+msgstr "O YouTube pediu para confirmar que você não é um robô. A reprodução foi pausada para não gastar a fila; tente de novo mais tarde ou configure uma conta do YouTube nas Configurações."
+
+msgid "YouTube account"
+msgstr "Conta do YouTube"
+
+msgid "Login used when YouTube blocks songs"
+msgstr "Login usado quando o YouTube bloqueia músicas"
+
+msgid "Only needed if YouTube keeps asking to confirm you are not a robot. Use an account made just for karaoke, never your personal one: the program only looks videos up and does not touch history or recommendations, but Google may flag or block an account that makes many automated requests. The login stays on this computer and is never shared."
+msgstr "Só é preciso se o YouTube continuar pedindo para confirmar que você não é um robô. Use uma conta criada só para o karaokê, nunca a pessoal: o programa só consulta vídeos e não mexe em histórico nem recomendações, mas o Google pode marcar ou bloquear uma conta que faz muitas consultas automáticas. O login fica neste computador e nunca é compartilhado."
+
+msgid "Use the login of a browser"
+msgstr "Usar o login de um navegador"
+
+msgid "Works best with Firefox. Chrome and Edge on Windows block this: import a cookies.txt instead."
+msgstr "Funciona melhor com o Firefox. Chrome e Edge no Windows bloqueiam isso: importe um cookies.txt."
+
+msgid "None"
+msgstr "Nenhum"
+
+msgid "Import a cookies.txt"
+msgstr "Importar um cookies.txt"
+
+msgid "Choose file"
+msgstr "Escolher arquivo"
+
+msgid "Remove"
+msgstr "Remover"
+
+msgid "A cookies.txt is in use."
+msgstr "Um cookies.txt está em uso."
+
+msgid "No file imported."
+msgstr "Nenhum arquivo importado."
+
+msgid "That is not a valid cookies.txt"
+msgstr "Esse não é um cookies.txt válido"
+
+msgid "Open settings"
+msgstr "Abrir configurações"
+
+msgid "Back 10 seconds"
+msgstr "Voltar 10 segundos"
+
+msgid "Forward 10 seconds"
+msgstr "Avançar 10 segundos"
+
+msgid "Previous song"
+msgstr "Música anterior"
+
+msgid "Resume"
+msgstr "Continuar"
+
 # auto-translated
 #: pikaraoke/templates/partials/singer_field.html:35
 msgid "Start a session to queue for singers"
 msgstr "Inicie uma sessão para fazer fila para cantores"
+
+#: pikaraoke/templates/splash.html
+msgid "{n} star"
+msgstr "{n} estrela"
+
+#: pikaraoke/templates/splash.html
+msgid "{n} stars"
+msgstr "{n} estrelas"
+
+msgid "Too many attempts"
+msgstr "Muitas tentativas"
+
+msgid "Incorrect admin password"
+msgstr "Senha de administrador incorreta"
+
+msgid "No previous song"
+msgstr "Não há música anterior"
+
+msgid "Invalid position"
+msgstr "Posição inválida"
+
+msgid "Nothing playing"
+msgstr "Nada está tocando"
+
+msgid "Download not found"
+msgstr "Download não encontrado"
+
+msgid "Error not found"
+msgstr "Erro não encontrado"
+
+msgid "Could not fetch stream URL"
+msgstr "Não foi possível obter o endereço da transmissão"
+
+msgid "Unknown error"
+msgstr "Erro desconhecido"
+
+msgid "YouTube asked to confirm you are not a robot. Try again later, or set up a YouTube account in Settings."
+msgstr "O YouTube pediu para confirmar que você não é um robô. Tente de novo mais tarde ou configure uma conta do YouTube em Configurações."
+
+msgid "Age-restricted video: signing in to a YouTube account is required."
+msgstr "Vídeo com restrição de idade: é preciso entrar em uma conta do YouTube."
+
+msgid "Private video."
+msgstr "Vídeo privado."
+
+msgid "Video unavailable."
+msgstr "Vídeo indisponível."
+
+msgid "The video was removed."
+msgstr "O vídeo foi removido."
+
+msgid "The video is blocked in your country."
+msgstr "O vídeo está bloqueado no seu país."
+
+msgid "The requested format is not available for this video."
+msgstr "O formato pedido não está disponível para este vídeo."
+
+msgid "YouTube refused access (error 403). Try again later."
+msgstr "O YouTube recusou o acesso (erro 403). Tente de novo mais tarde."
+
+msgid "Too many requests to YouTube (error 429). Wait a moment."
+msgstr "Muitos pedidos ao YouTube (erro 429). Aguarde um pouco."
+
+msgid "Could not reach YouTube. Check the internet connection."
+msgstr "Não foi possível acessar o YouTube. Verifique a conexão com a internet."
+
+msgid "This video has not premiered yet."
+msgstr "Este vídeo ainda não estreou."
 
 #~ msgid "You don't have permission to update yt-dlp"
 #~ msgstr "Você não tem permissão para atualizar o yt-dlp"

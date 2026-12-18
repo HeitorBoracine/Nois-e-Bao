@@ -17,7 +17,11 @@ from pikaraoke.lib.ffmpeg import build_ffmpeg_cmd
 from pikaraoke.lib.file_resolver import FileResolver, is_transcoding_required
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.url_prefix import normalize_url_base_path
-from pikaraoke.lib.youtube_stream import is_yt_stream_uri, normalize_max_resolution
+from pikaraoke.lib.youtube_stream import (
+    YouTubeBotCheckError,
+    is_yt_stream_uri,
+    normalize_max_resolution,
+)
 
 
 @dataclass
@@ -40,6 +44,9 @@ class PlaybackResult:
     duration: int | None = None
     error: str | None = None
     resolved_title: str | None = None
+    # YouTube asked for proof of a human: the next songs would fail the same way,
+    # so the caller should stop trying rather than work through the queue.
+    blocked: bool = False
 
 
 def enqueue_output(out: Any, queue: Queue) -> None:
@@ -265,7 +272,7 @@ class StreamManager:
         Returns:
             PlaybackResult with success status and stream information.
         """
-        from flask_babel import _
+        from pikaraoke.lib.i18n import _
 
         streaming_format = self.streaming_format
         normalize_audio = self.preferences.get_or_default("normalize_audio")
@@ -332,6 +339,12 @@ class StreamManager:
                 )
             else:
                 fr = FileResolver(file_path, streaming_format)
+        except YouTubeBotCheckError:
+            error_message = _(
+                "YouTube asked to confirm you are not a robot. Playback was paused so the "
+                "queue is not used up; try again later, or set up a YouTube account in Settings."
+            )
+            return PlaybackResult(success=False, error=error_message, blocked=True)
         except Exception as e:
             error_message = _("Error resolving file: %s") % str(e)
             logging.error(error_message)

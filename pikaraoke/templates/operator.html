@@ -240,12 +240,12 @@
       canvas.height = vid.videoHeight || 480;
       var ctx = canvas.getContext("2d");
       ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
-      // Overlay PalcoLivre watermark & score
+      // Overlay Nóis é Bão watermark & score
       ctx.fillStyle = "rgba(0,0,0,0.6)";
       ctx.fillRect(0, canvas.height - 54, canvas.width, 54);
       ctx.fillStyle = "#ffd166";
       ctx.font = "bold 24px sans-serif";
-      ctx.fillText("Palco Livre · " + currentSingerName + " · Nota: " + lastTelemetryScore, 16, canvas.height - 18);
+      ctx.fillText("Nóis é Bão · " + currentSingerName + " · Nota: " + lastTelemetryScore, 16, canvas.height - 18);
       var dataUrl = canvas.toDataURL("image/jpeg", 0.88);
       $.ajax({
         url: window.pikaraokeConfig.basePath + "/api/party/photo",
@@ -289,7 +289,7 @@
 
     <div class="op-transport mb-3">
       <button id="op-btn-restart" class="op-btn"><i class="ph ph-skip-back"></i><span>Reiniciar</span></button>
-      <button id="op-btn-pause" class="op-btn is-gold"><i class="ph ph-play-pause"></i><span>Play/Pause</span></button>
+      <button id="op-btn-pause" class="op-btn is-gold"><i class="ph ph-play-pause"></i><span>Tocar/Pausar</span></button>
       <button id="op-btn-skip" class="op-btn is-red"><i class="ph ph-skip-forward"></i><span>Pular</span></button>
     </div>
 

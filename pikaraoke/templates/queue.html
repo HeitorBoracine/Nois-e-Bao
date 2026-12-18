@@ -5,6 +5,14 @@
   // Pass admin status from server to JavaScript
   var isAdmin = JSON.parse('{{ admin | tojson }}');
 
+  // Setting "Sugestões do YouTube retráteis": the suggestions list folds under its heading.
+  // Starts folded, and the choice is kept in this browser.
+  var suggestionsCollapsible = {{ collapsible_suggestions | tojson }};
+  var suggestionsCollapsed = true;
+  try {
+    suggestionsCollapsed = localStorage.getItem('suggestionsCollapsed') !== 'false';
+  } catch (err) { /* private mode: stay folded */ }
+
   // Escape strings for safe use in HTML attributes
   function escape(str) {
     return encodeURIComponent(str);
@@ -566,6 +574,7 @@
     }
     if (queue.length > 0) {
       var suggestionsShown = false;
+      var hideSuggestions = suggestionsCollapsible && suggestionsCollapsed;
       queueSuggestedCount = queue.filter(function(e, i) { return e.suggested && i >= queueHeldOffset; }).length;
       queue.forEach(function(e, index) {
         if (index < queueHeldOffset) return;
@@ -573,8 +582,13 @@
         // always wait at the end, as a list of their own.
         if (e.suggested && !suggestionsShown) {
           suggestionsShown = true;
-          html += queueSectionRow('<i class="ph ph-youtube-logo queue-section-youtube"></i> Sugestões do YouTube &ndash; ' + (e.kind === "listen" ? 'Músicas' : 'Karaokê'), colSpan, 'is-suggestions');
+          var heading = '<i class="ph ph-youtube-logo queue-section-youtube"></i> Sugestões do YouTube &ndash; ' + (e.kind === "listen" ? 'Músicas' : 'Karaokê');
+          if (suggestionsCollapsible) {
+            heading += ' (' + queueSuggestedCount + ') <i class="ph ' + (hideSuggestions ? 'ph-caret-down' : 'ph-caret-up') + ' queue-section-caret"></i>';
+          }
+          html += queueSectionRow(heading, colSpan, 'is-suggestions' + (suggestionsCollapsible ? ' is-collapsible' : ''));
         }
+        if (e.suggested && hideSuggestions) return;
         html += generateQueueRow(e, index);
       });
     }
@@ -891,8 +905,19 @@
       });
   });
 
+  // Fold or unfold the suggestions by clicking their heading.
+  $(document).off('click.suggestionsfold').on('click.suggestionsfold', '.queue-section-row.is-collapsible', function() {
+      suggestionsCollapsed = !suggestionsCollapsed;
+      try { localStorage.setItem('suggestionsCollapsed', suggestionsCollapsed); } catch (err) { /* not kept */ }
+      window.queuePage_renderFromState(window.queuePageState.queue, window.queuePageState.nowPlaying);
+  });
+
   // Keep the toggle in step when autoplay is changed from another page.
   window.onPageSocket("preferences_update", function(data) {
+      if (data && data.key === "collapsible_suggestions") {
+          suggestionsCollapsible = data.value === "True" || data.value === true;
+          window.queuePage_renderFromState(window.queuePageState.queue, window.queuePageState.nowPlaying);
+      }
       if (data && data.key === "youtube_suggestions") {
           $('#queue-suggestions').prop('checked', data.value === "True" || data.value === true);
       }
@@ -918,10 +943,6 @@
 	}
 	#auto-refresh img.now-playing-eq {
 		width: 2ch;
-	}
-	/* Divider between the song on stage and the waiting queue. */
-	#auto-refresh tr.queue-now-row > td {
-		border-bottom: 2px solid rgba(255, 209, 102, 0.35) !important;
 	}
 	/* The options column is too narrow for a margin, which would spill over to the right,
 	   so the three dots and the cancel cross are moved off the edge instead. */
@@ -1086,15 +1107,26 @@
 		--bulma-table-striped-row-even-background-color: var(--bulma-dark);
 	}
 
-	/* The labelled breaks: under the song on stage ("Fila") and before the suggestions. */
+	/* The labelled breaks: under the song on stage ("Fila") and before the suggestions.
+	   No rule between blocks: each ends in rounded corners instead. */
 	#auto-refresh tr.queue-section-row > td {
 		padding-top: 14px !important;
 		padding-bottom: 6px !important;
-		border-top: 2px solid rgba(255, 255, 255, 0.16) !important;
 		background: transparent !important;
 	}
-	#auto-refresh tr.queue-section-row.is-suggestions > td {
-		border-top-color: color-mix(in srgb, var(--bulma-danger) 55%, transparent) !important;
+	/* Rounded corners need separate borders; the cells have none to collapse anyway. */
+	#auto-refresh {
+		border-collapse: separate;
+		border-spacing: 0;
+	}
+	/* Every block ends the same way: the last row before a heading, and the last row. */
+	#auto-refresh tr:has(+ tr.queue-section-row) > td:first-child,
+	#auto-refresh tr:last-child > td:first-child {
+		border-bottom-left-radius: 0.75rem;
+	}
+	#auto-refresh tr:has(+ tr.queue-section-row) > td:last-child,
+	#auto-refresh tr:last-child > td:last-child {
+		border-bottom-right-radius: 0.75rem;
 	}
 	.queue-section-label {
 		font-size: 0.72rem;
@@ -1104,6 +1136,8 @@
 		color: var(--bulma-text-weak);
 	}
 	.queue-section-label i { vertical-align: -0.1em; }
+	#auto-refresh tr.queue-section-row.is-collapsible { cursor: pointer; }
+	.queue-section-caret { margin-left: 0.25rem; }
 	.queue-section-youtube { color: var(--bulma-danger); }
 
 	/* On a phone the number, handle and options columns left the title a sliver:
