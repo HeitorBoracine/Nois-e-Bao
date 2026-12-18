@@ -303,7 +303,7 @@ class TestGetStreamUrl:
             with self._serving(True):
                 get_stream_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
             cmd = mock_run.call_args[0][0]
-            assert cmd[cmd.index("--extractor-args") + 1] == "youtube:player_client=android"
+            assert cmd[cmd.index("--extractor-args") + 1] == "youtube:player_client=android,web_embedded"
 
     @patch("pikaraoke.lib.youtube_dl.get_installed_js_runtime", return_value=None)
     def test_returns_progressive_url(self, mock_js):
@@ -549,3 +549,59 @@ class TestUpgradeYoutubedl:
 
             assert result == "2026.09.01"
             assert mock_check.call_count == 1
+
+
+class TestYouTubeBotCheck:
+    """YouTube asking for proof of a human is raised, and quiets background prefetching."""
+
+    def _failed_run(self, stderr):
+        from unittest.mock import MagicMock
+
+        return MagicMock(returncode=1, stdout="", stderr=stderr)
+
+    def test_bot_check_raises_and_pauses_prefetch(self):
+        from pikaraoke.lib import youtube_stream
+
+        stderr = "ERROR: [youtube] abc: Sign in to confirm you’re not a bot."
+        with (
+            patch("subprocess.run", return_value=self._failed_run(stderr)),
+            pytest.raises(youtube_stream.YouTubeBotCheckError),
+        ):
+            youtube_stream.resolve_youtube_stream("abcdefghijk", use_cache=False)
+
+        with patch("threading.Thread") as thread:
+            youtube_stream.prefetch_youtube_stream("abcdefghijk")
+        thread.assert_not_called()
+        youtube_stream._bot_check_until = 0.0
+
+    def test_the_embedded_player_gets_through_when_the_others_are_asked_for_proof(self):
+        from unittest.mock import MagicMock
+
+        from pikaraoke.lib import youtube_stream
+
+        stderr = "ERROR: [youtube] abc: Sign in to confirm you\u2019re not a bot."
+        clients = []
+
+        def run(cmd, **_kwargs):
+            clients.append(next((c for c in cmd if c.startswith("youtube:player_client=")), None))
+            if clients[-1] == "youtube:player_client=web_embedded":
+                return MagicMock(returncode=0, stdout='{"id": "abcdefghijk"}\n', stderr="")
+            return self._failed_run(stderr)
+
+        candidate = MagicMock()
+        with (
+            patch("subprocess.run", side_effect=run),
+            patch.object(youtube_stream, "_select_candidates_from_info", return_value=[candidate]),
+            patch.object(youtube_stream, "_stream_is_reachable", return_value=True),
+        ):
+            result = youtube_stream.resolve_youtube_stream("abcdefghijk", use_cache=False)
+
+        assert result is candidate
+        assert clients == [None, "youtube:player_client=web_embedded"]
+        assert youtube_stream._bot_check_until == 0.0
+
+    def test_other_failures_are_not_a_bot_check(self):
+        from pikaraoke.lib import youtube_stream
+
+        with patch("subprocess.run", return_value=self._failed_run("ERROR: Video unavailable")):
+            assert youtube_stream._extract_video_info("abcdefghijk") is None

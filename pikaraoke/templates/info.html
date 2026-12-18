@@ -67,7 +67,7 @@
 					fetch(base + "/api/update/status", { cache: "no-store" })
 						.then(function (r) { if (r.ok && wentDown) { clearInterval(t); location.reload(); } })
 						.catch(function () { wentDown = true; });
-					if (tries > 90) { clearInterval(t); say("O reinício está demorando. Abra o Palco Livre de novo pelo atalho.", "is-warn"); }
+					if (tries > 90) { clearInterval(t); say("O reinício está demorando. Abra o Nóis é Bão de novo pelo atalho.", "is-warn"); }
 				}, 2000);
 			}
 
@@ -131,8 +131,8 @@
 	<div class="info-card">
 		{# MSG: Header of the About section, which names the software and links to it. #}
 		<h3 class="info-title"><i class="ph ph-info"></i>{% trans %}About{% endtrans %}</h3>
-		<p class="info-line">Palco Livre versão <strong>{{ pikaraoke_version }}</strong></p>
-		<p class="info-line"><a href="https://github.com/HeitorBoracine/Palco-Livre" target="_blank" rel="noopener">Palco Livre no GitHub</a></p>
+		<p class="info-line">Nóis é Bão versão <strong>{{ pikaraoke_version }}</strong></p>
+		<p class="info-line"><a href="https://github.com/HeitorBoracine/Nois-e-Bao" target="_blank" rel="noopener">Nóis é Bão no GitHub</a></p>
 		<p class="info-line info-credit">Baseado no <a href="https://github.com/vicwomg/pikaraoke" target="_blank" rel="noopener">PiKaraoke</a>, software livre (GPL-3.0).</p>
 	</div>
 

@@ -1,6 +1,6 @@
 [project]
 name = "pikaraoke"
-version = "1.0.13"
+version = "1.1.0"
 description = "Youtube-based Karaoke machine for Raspberry Pi, OSX, Windows, and Linux"
 authors = [{name = "Heitor Boracine"}, {name = "Vic Wong (PiKaraoke)"}]
 readme = "README.md"
@@ -53,8 +53,8 @@ translations = [
 pikaraoke = "pikaraoke.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/HeitorBoracine/Palco-Livre"
-Repository = "https://github.com/HeitorBoracine/Palco-Livre"
+Homepage = "https://github.com/HeitorBoracine/Nois-e-Bao"
+Repository = "https://github.com/HeitorBoracine/Nois-e-Bao"
 Upstream = "https://github.com/vicwomg/pikaraoke"
 
 [build-system]

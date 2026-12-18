@@ -6,6 +6,8 @@ from marshmallow import Schema, fields
 
 from pikaraoke.lib.current_app import broadcast_event, get_karaoke_instance
 from pikaraoke.lib.preference_manager import PreferenceManager
+from pikaraoke.lib.youtube_stream import reset_bot_check_cooldown
+from pikaraoke.lib.ytdlp_binary import set_cookies_browser
 from pikaraoke.routes.splash import _get_active_score_phrases
 
 _SCORE_PHRASE_KEYS = {"low_score_phrases", "mid_score_phrases", "high_score_phrases"}
@@ -34,6 +36,9 @@ def change_preferences(form):
             k.suggestions.on_preference_changed()
         if preference == "youtube_suggestions_count":
             k.suggestions.on_count_changed()
+        if preference == "youtube_cookies_browser":
+            set_cookies_browser(val)
+            reset_bot_check_cooldown()
         if preference == "include_non_karaoke":
             k.suggestions.on_karaoke_filter_changed()
         if preference in _SCORE_PHRASE_KEYS:
@@ -51,6 +56,7 @@ def clear_preferences():
     k = get_karaoke_instance()
     success, message = k.preferences.reset_all()
     if success:
+        set_cookies_browser("")
         k.update_now_playing_socket()
         broadcast_event("preferences_reset", PreferenceManager.DEFAULTS)
         broadcast_event("score_phrases_update", _get_active_score_phrases(k))

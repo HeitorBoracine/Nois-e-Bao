@@ -547,3 +547,60 @@ class TestRegisterDownloadedSong:
             {"youtube_id": "abc12345678", "path": "/songs/Song---abc12345678.mp4"},
             namespace="/",
         )
+
+
+def test_notification_carries_the_action_path_when_given():
+    from unittest.mock import MagicMock
+
+    from pikaraoke.karaoke import Karaoke
+
+    k = MagicMock()
+    k.preferences.get_or_default.return_value = False
+
+    Karaoke.send_notification(k, "blocked", "danger", "/settings#youtube-account")
+    Karaoke.send_notification(k, "plain", "danger")
+
+    sent = [call.args[1] for call in k.socketio.emit.call_args_list]
+    assert sent == ["blocked::is-danger::/settings#youtube-account", "plain::is-danger"]
+
+
+def _karaoke_with_previous(play):
+    from unittest.mock import MagicMock
+
+    k = MagicMock()
+    k.play_history.get_previous_play.return_value = play
+    return k
+
+
+def test_previous_song_prefers_the_library_file(tmp_path):
+    from pikaraoke.karaoke import Karaoke
+
+    song = tmp_path / "a.mp4"
+    song.write_text("x")
+    k = _karaoke_with_previous(
+        {"file_path": str(song), "youtube_id": "abcdefghijk", "song_title": "A", "performer": "Ana"}
+    )
+
+    assert Karaoke.previous_song(k) == {"file": str(song), "title": "A", "user": "Ana"}
+
+
+def test_previous_song_streams_a_youtube_song_whose_file_is_gone():
+    from pikaraoke.karaoke import Karaoke
+
+    k = _karaoke_with_previous(
+        {"file_path": "/gone.mp4", "youtube_id": "abcdefghijk", "song_title": "A", "performer": "Ana"}
+    )
+
+    assert Karaoke.previous_song(k)["file"].startswith("ytstream://abcdefghijk")
+
+
+def test_there_is_no_previous_song_when_the_file_is_gone_and_it_never_streamed():
+    from pikaraoke.karaoke import Karaoke
+
+    k = _karaoke_with_previous(
+        {"file_path": "/gone.mp4", "youtube_id": None, "song_title": "A", "performer": "Ana"}
+    )
+
+    assert Karaoke.previous_song(k) is None
+    k.previous_song = lambda: Karaoke.previous_song(k)
+    assert Karaoke.queue_previous(k) is False

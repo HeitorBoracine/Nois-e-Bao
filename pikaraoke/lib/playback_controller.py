@@ -5,7 +5,7 @@ import os
 import time
 from typing import TYPE_CHECKING, Callable
 
-from flask_babel import _
+from pikaraoke.lib.i18n import _
 
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.file_resolver import delete_stream_files

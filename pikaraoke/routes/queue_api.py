@@ -331,7 +331,7 @@ def cancel_download(download_id):
     k = get_karaoke_instance()
     if k.download_manager.cancel_download(download_id):
         return jsonify({"success": True})
-    return jsonify({"success": False, "error": "Download not found"}), 404
+    return jsonify({"success": False, "error": _("Download not found")}), 404
 
 
 @queue_api_bp.route("/api/queue/downloads/errors/<error_id>", methods=["DELETE"])
@@ -341,7 +341,7 @@ def delete_download_error(error_id):
     k = get_karaoke_instance()
     if k.download_manager.remove_error(error_id):
         return jsonify({"success": True})
-    return jsonify({"success": False, "error": "Error not found"}), 404
+    return jsonify({"success": False, "error": _("Error not found")}), 404
 
 
 @queue_api_bp.route("/api/queue/downloads/errors/<error_id>/retry", methods=["POST"])
@@ -351,4 +351,4 @@ def retry_download_error(error_id):
     k = get_karaoke_instance()
     if k.download_manager.retry_error(error_id):
         return jsonify({"success": True})
-    return jsonify({"success": False, "error": "Error not found"}), 404
+    return jsonify({"success": False, "error": _("Error not found")}), 404

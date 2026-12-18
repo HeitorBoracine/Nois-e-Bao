@@ -163,9 +163,133 @@
 				}).done(function () { window.postNavigate(href); });
 			});
 
-			$("#update-ytdl-link").click(function (e) {
+			// The yt-dlp row: says whether an update is needed, and follows one while it runs.
+			var ytdlText = {
+				// {# MSG: Status while looking up the newest yt-dlp release. #}
+				checking: {{ _('Checking for a newer version...') | tojson }},
+				// {# MSG: Status when yt-dlp is already the newest release. {version} is the version. #}
+				upToDate: {{ _('Up to date: version {version} is the latest.') | tojson }},
+				// {# MSG: Status when a newer yt-dlp exists. {installed} and {latest} are versions. #}
+				available: {{ _('Update available: {latest} (installed: {installed}).') | tojson }},
+				// {# MSG: Status when the newest yt-dlp release could not be looked up. {version} is the installed version. #}
+				unknown: {{ _('Could not check for updates (installed: {version}). You can still try updating.') | tojson }},
+				// {# MSG: Status while yt-dlp downloads and installs the new version. #}
+				updating: {{ _('Downloading and installing the update...') | tojson }},
+				// {# MSG: Status while confirming the new version is in place. #}
+				verifying: {{ _('Checking the installed version...') | tojson }},
+				// {# MSG: Status when the update worked. {version} is the new version. #}
+				done: {{ _('Update complete: downloaded, installed and ready (version {version}).') | tojson }},
+				// {# MSG: Status when the update did not reach the newest release. {version} is the installed version. #}
+				failed: {{ _('The update did not finish (still on version {version}). Check the pikaraoke log for errors.') | tojson }},
+				// {# MSG: Button label while yt-dlp is already the newest release. #}
+				upToDateButton: {{ _('Already up to date') | tojson }},
+				// {# MSG: Button label for updating yt-dlp. #}
+				updateButton: {{ _('Update yt-dlp') | tojson }}
+			};
+			var ytdlPoll = null;
+
+			function ytdlFill(text, values) {
+				return text.replace(/\{(\w+)\}/g, function (_m, key) { return values[key]; });
+			}
+
+			function ytdlRender(s) {
+				var busy = s.state === "checking" || s.state === "updating" || s.state === "verifying";
+				var upToDate = !busy && s.update_available === false && s.state === "idle";
+				var message;
+				var color = "has-text-grey-light";
+				if (busy) {
+					message = ytdlText[s.state];
+				} else if (s.state === "done") {
+					message = ytdlFill(ytdlText.done, { version: s.installed });
+					color = "has-text-success";
+				} else if (s.state === "failed") {
+					message = ytdlFill(ytdlText.failed, { version: s.installed });
+					color = "has-text-danger";
+				} else if (s.update_available === true) {
+					message = ytdlFill(ytdlText.available, { latest: s.latest, installed: s.installed });
+					color = "has-text-warning";
+				} else if (upToDate) {
+					message = ytdlFill(ytdlText.upToDate, { version: s.installed });
+					color = "has-text-success";
+				} else {
+					message = ytdlFill(ytdlText.unknown, { version: s.installed });
+				}
+				$("#ytdl-status").text(message).attr("class", "is-block is-size-7 mt-2 " + color);
+				var $bar = $("#ytdl-progress").toggleClass("is-hidden", !busy);
+				// No value makes Bulma's bar indeterminate, for the one step that reports nothing.
+				if (s.progress === null || s.progress === undefined) { $bar.removeAttr("value"); }
+				else { $bar.attr("value", s.progress); }
+				$("#update-ytdl-btn")
+					.prop("disabled", busy || upToDate)
+					.toggleClass("is-loading", busy)
+					.text(upToDate ? ytdlText.upToDateButton : ytdlText.updateButton);
+				return busy;
+			}
+
+			function ytdlRefresh(check) {
+				$.getJSON("{{ url_for('admin.ytdl_status') }}", { check: check ? "true" : "false" }, function (s) {
+					var busy = ytdlRender(s);
+					if (busy && !ytdlPoll) {
+						ytdlPoll = setInterval(function () { ytdlRefresh(false); }, 1500);
+					} else if (!busy && ytdlPoll) {
+						clearInterval(ytdlPoll);
+						ytdlPoll = null;
+					}
+				});
+			}
+
+			// Looked up the first time the System section opens, not on every visit to Settings.
+			// A link to #youtube-account (the button on the playback error) opens that section.
+			if (window.location.hash === "#youtube-account") {
+				var $accountHeader = $("#youtube-account-header").removeClass("is-collapsed");
+				$accountHeader.next(".collapsible-content").show();
+				$accountHeader[0].scrollIntoView();
+			}
+
+			// The cookies.txt import row.
+			var cookiesText = {
+				// {# MSG: Status when a cookies.txt has been imported. #}
+				imported: {{ _('A cookies.txt is in use.') | tojson }},
+				// {# MSG: Status when no cookies.txt has been imported. #}
+				none: {{ _('No file imported.') | tojson }},
+				// {# MSG: Notification when an uploaded cookies.txt was refused. #}
+				invalid: {{ _('That is not a valid cookies.txt') | tojson }}
+			};
+			function cookiesRender(imported) {
+				$("#cookies-status").text(imported ? cookiesText.imported : cookiesText.none);
+				$("#cookies-remove-btn").toggleClass("is-hidden", !imported);
+			}
+			$.getJSON("{{ url_for('admin.youtube_cookies_status') }}", function (s) { cookiesRender(s.imported); });
+			$("#cookies-import-btn").click(function () { $("#cookies-file").click(); });
+			$("#cookies-file").change(function () {
+				var file = this.files[0];
+				if (!file) return;
+				var form = new FormData();
+				form.append("file", file);
+				$.ajax({ url: "{{ url_for('admin.import_youtube_cookies') }}", type: "POST", data: form, processData: false, contentType: false })
+					.done(function () { cookiesRender(true); })
+					.fail(function () { showNotification(cookiesText.invalid, "is-danger"); })
+					.always(function () { $("#cookies-file").val(""); });
+			});
+			$("#cookies-remove-btn").click(function () {
+				$.ajax({ url: "{{ url_for('admin.remove_youtube_cookies') }}", type: "DELETE" })
+					.done(function () { cookiesRender(false); });
+			});
+
+			var ytdlChecked = false;
+			$("#system-header").click(function () {
+				var $header = $(this);
+				// After the generic toggle below has opened or closed it.
+				setTimeout(function () {
+					if ($header.hasClass("is-collapsed") || ytdlChecked) return;
+					ytdlChecked = true;
+					$("#ytdl-status").text(ytdlText.checking);
+					ytdlRefresh(true);
+				}, 0);
+			});
+
+			$("#update-ytdl-btn").click(function (e) {
 				e.preventDefault();
-				var href = this.href;
 				window.confirmAction({
 					// {# MSG: Title of the dialog confirming an immediate update of yt-dlp. #}
 					title: {{ _('Update yt-dlp') | tojson }},
@@ -174,7 +298,9 @@
 					// {# MSG: Button label confirming the yt-dlp update. #}
 					confirmLabel: {{ _('Update') | tojson }},
 					confirmIcon: "ph-download-simple"
-				}).done(function () { window.postNavigate(href); });
+				}).done(function () {
+					$.post("{{ url_for('admin.update_ytdl') }}").always(function () { ytdlRefresh(false); });
+				});
 			});
 
 			$("#clear-password-btn").click(function (e) {
@@ -356,28 +482,41 @@
 				});
 			});
 
-			// The most destructive control here, so danger styling and the warning.
-			$("#reset-history-btn").click(function() {
+			// Each button erases one kind of record; its label titles the dialog.
+			var clearRecordMessages = {
+				// {# MSG: Confirmation question before deleting every saved score. #}
+				scores: {{ _('Delete the whole scoreboard, podium and tournament standings, for good?') | tojson }},
+				// {# MSG: Confirmation question before deleting every play. #}
+				plays: {{ _('Delete the whole song history and rankings, for good?') | tojson }},
+				// {# MSG: Confirmation question before deleting every session. #}
+				sessions: {{ _('Delete every session and its plays, for good?') | tojson }},
+				// {# MSG: Confirmation question before deleting every singer. #}
+				singers: {{ _('Delete every singer, with their favourites, saved keys and plays, for good?') | tojson }},
+				// {# MSG: Confirmation question before deleting the scoreboard, history, sessions and singers. #}
+				all: {{ _('Delete the scoreboard, song history, sessions and singers, for good?') | tojson }}
+			};
+			$(".clear-record-btn").click(function() {
+				var target = $(this).data("clear-record");
+				var label = $(this).text();
 				window.confirmAction({
-					// {# MSG: Title of the dialog confirming deletion of the entire play history. #}
-					title: {{ _('Delete all history') | tojson }},
-					// {# MSG: Body of the dialog confirming deletion of the entire play history. #}
-					message: {{ _('Delete ALL play history - every session and every play, for good?') | tojson }},
+					title: label,
+					message: clearRecordMessages[target],
 					warning: window.translations.cannotBeUndone,
-					// {# MSG: Button label confirming deletion of the entire play history. #}
-					confirmLabel: {{ _('Delete all') | tojson }},
+					// {# MSG: Short confirm button in the dialog for erasing records. #}
+					confirmLabel: {{ _('Delete') | tojson }},
 					confirmIcon: "ph-trash",
 					danger: true
 				}).done(function() {
 					$.ajax({
-						url: "{{ url_for('sessions_api.reset_history') }}?scope=all",
+						url: "{{ url_for('sessions_api.clear_records', target='TARGET') }}".replace("TARGET", target),
 						type: "DELETE"
 					}).done(function() {
-						// {# MSG: Notification shown once the play history has been erased. #}
-						showNotification({{ _('Play history erased') | tojson }}, "is-success");
+						// {# MSG: Notification shown once the chosen records have been erased. #}
+						showNotification({{ _('Records erased') | tojson }}, "is-success");
 					});
 				});
 			});
+
 
 			// SocketIO: manage Sync Now button state
 			window.onPageSocket("sync_started", function() {
@@ -692,6 +831,13 @@
 				</div>
 				<label class="panel-block px-5 py-3 is-justify-content-space-between">
 					<span>
+						Sugestões do YouTube retráteis
+						<span class="is-block is-size-7 has-text-grey-light">Na fila, a lista de sugestões vira um tópico que abre e fecha.</span>
+					</span>
+					<input id="pref-collapsible-suggestions" type="checkbox" class="user-preference-checkbox switch ml-4 mr-0" data-pref="collapsible_suggestions" {% if collapsible_suggestions == True %}checked{% endif %}>
+				</label>
+				<label class="panel-block px-5 py-3 is-justify-content-space-between">
+					<span>
 						{# MSG: Checkbox label which enable/disables fair queue (round-robin) mode #} {% trans %}Enable fair queue{% endtrans %}
 						<span class="is-block is-size-7 has-text-grey-light">{% trans %}Round-robin: singers take turns.{% endtrans %}</span>
 					</span>
@@ -865,7 +1011,105 @@
 
 			<hr class="my-0">
 
+			{# Clears usage records one kind at a time, or all at once. Each button names
+			   its target in data-clear-record; the clear-record-btn handler confirms
+			   and sends it. #}
 			<header class="card-header py-3 px-5 collapsible-header is-collapsed">
+				<div>
+					{# MSG: Header of the settings section for erasing usage records. #}
+					<h3 class="m-0">{% trans %}Clear history{% endtrans %}</h3>
+					{# MSG: One-line summary under the Clear history heading, naming what it erases. #}
+					<span class="section-summary is-size-7 has-text-grey-light">{% trans %}Scoreboard, rankings, sessions and singers{% endtrans %}</span>
+				</div>
+			</header>
+			<div class="collapsible-content panel is-shadowless mb-0">
+				<div class="panel-block px-5 py-3 settings-action-row">
+					{# MSG: Help text explaining what Clear scoreboard does. #}
+					<span class="settings-action-text">{% trans %}Scoreboard: every saved score, the podium and the tournament standings.{% endtrans %}</span>
+					{# MSG: Button which deletes every saved score. #}
+					<button class="button is-danger is-outlined settings-action-btn clear-record-btn" data-clear-record="scores">{% trans %}Clear scoreboard{% endtrans %}</button>
+				</div>
+				<div class="panel-block px-5 py-3 settings-action-row">
+					{# MSG: Help text explaining what Clear song history does. #}
+					<span class="settings-action-text">{% trans %}Song history and rankings: every song that was played and who sang it. Sessions are kept.{% endtrans %}</span>
+					{# MSG: Button which deletes every play, emptying the song history and the rankings. #}
+					<button class="button is-danger is-outlined settings-action-btn clear-record-btn" data-clear-record="plays">{% trans %}Clear song history{% endtrans %}</button>
+				</div>
+				<div class="panel-block px-5 py-3 settings-action-row">
+					{# MSG: Help text explaining what Clear sessions does. #}
+					<span class="settings-action-text">{% trans %}Sessions: every session, with the plays inside them.{% endtrans %}</span>
+					{# MSG: Button which deletes every session and its plays. #}
+					<button class="button is-danger is-outlined settings-action-btn clear-record-btn" data-clear-record="sessions">{% trans %}Clear sessions{% endtrans %}</button>
+				</div>
+				<div class="panel-block px-5 py-3 settings-action-row">
+					{# MSG: Help text explaining what Clear singers does. #}
+					<span class="settings-action-text">{% trans %}Singers: every singer with their favourites and saved keys, and their plays.{% endtrans %}</span>
+					{# MSG: Button which deletes every singer. #}
+					<button class="button is-danger is-outlined settings-action-btn clear-record-btn" data-clear-record="singers">{% trans %}Clear singers{% endtrans %}</button>
+				</div>
+				<div class="panel-block px-5 py-3 settings-action-row">
+					{# MSG: Help text explaining what Clear everything does. #}
+					<span class="settings-action-text"><strong>{% trans %}Everything above at once, back to a blank slate.{% endtrans %}</strong></span>
+					{# MSG: Button which deletes the scoreboard, song history, sessions and singers together. #}
+					<button class="button is-danger settings-action-btn clear-record-btn" data-clear-record="all">{% trans %}Clear everything{% endtrans %}</button>
+				</div>
+			</div>
+
+			<hr class="my-0">
+
+			{# The YouTube login yt-dlp borrows when YouTube asks for proof of a human. Each
+			   person's own, on their own computer: nothing here is shared or sent anywhere. #}
+			<header id="youtube-account-header" class="card-header py-3 px-5 collapsible-header is-collapsed">
+				<div>
+					{# MSG: Header of the settings section for the YouTube login used to avoid the bot check. #}
+					<h3 class="m-0">{% trans %}YouTube account{% endtrans %}</h3>
+					{# MSG: One-line summary under the YouTube account heading. #}
+					<span class="section-summary is-size-7 has-text-grey-light">{% trans %}Login used when YouTube blocks songs{% endtrans %}</span>
+				</div>
+			</header>
+			<div class="collapsible-content panel is-shadowless mb-0">
+				<div class="panel-block px-5 py-3">
+					<div class="notification is-warning is-light is-size-7 mb-0">
+						{# MSG: Warning above the YouTube login settings. #}
+						{% trans %}Only needed if YouTube keeps asking to confirm you are not a robot. Use an account made just for karaoke, never your personal one: the program only looks videos up and does not touch history or recommendations, but Google may flag or block an account that makes many automated requests. The login stays on this computer and is never shared.{% endtrans %}
+					</div>
+				</div>
+				<div class="panel-block px-5 py-3 is-justify-content-space-between">
+					<label for="pref-cookies-browser">
+						{# MSG: Label of the dropdown choosing the browser whose YouTube login is used. #}
+						{% trans %}Use the login of a browser{% endtrans %}
+						{# MSG: Help under the browser dropdown. #}
+						<span class="is-block is-size-7 has-text-grey-light">{% trans %}Works best with Firefox. Chrome and Edge on Windows block this: import a cookies.txt instead.{% endtrans %}</span>
+					</label>
+					<div class="select is-flex-shrink-0 ml-4">
+						<select id="pref-cookies-browser" class="user-preference-input" data-pref="youtube_cookies_browser" data-start-value="{{ youtube_cookies_browser }}">
+							{# MSG: Option for using no browser login. #}
+							<option value="" {% if not youtube_cookies_browser %}selected{% endif %}>{% trans %}None{% endtrans %}</option>
+							{% for browser in cookie_browsers %}
+							<option value="{{ browser }}" {% if youtube_cookies_browser == browser %}selected{% endif %}>{{ browser | capitalize }}</option>
+							{% endfor %}
+						</select>
+					</div>
+				</div>
+				<div class="panel-block px-5 py-3 is-justify-content-space-between">
+					<span>
+						{# MSG: Label of the cookies.txt import row. #}
+						{% trans %}Import a cookies.txt{% endtrans %}
+						<span id="cookies-status" class="is-block is-size-7 has-text-grey-light"></span>
+					</span>
+					<div class="buttons is-flex-shrink-0 ml-4 mb-0">
+						<input id="cookies-file" type="file" accept=".txt,text/plain" class="is-hidden">
+						{# MSG: Button which opens the file picker for a cookies.txt. #}
+						<button id="cookies-import-btn" class="button is-primary is-outlined">{% trans %}Choose file{% endtrans %}</button>
+						{# MSG: Button which deletes the imported cookies.txt. #}
+						<button id="cookies-remove-btn" class="button is-danger is-outlined is-hidden">{% trans %}Remove{% endtrans %}</button>
+					</div>
+				</div>
+			</div>
+
+			<hr class="my-0">
+
+			<header id="system-header" class="card-header py-3 px-5 collapsible-header is-collapsed">
 				<div>
 					{# MSG: Header of the settings section for the interface language and the computer running Pikaraoke. #}
 					<h3 class="m-0">{% trans %}System{% endtrans %}</h3>
@@ -916,9 +1160,11 @@
 							* This update link above may fail if you don't have proper file permissions.
 							Check the pikaraoke log for errors.
 						{%- endtrans %}</span>
+						<span id="ytdl-status" class="is-block is-size-7 mt-2"></span>
+						<progress id="ytdl-progress" class="progress is-primary is-small mt-2 is-hidden" max="100"></progress>
 					</span>
-					{# MSG: Text for the link which will try and update yt-dlp on the machine running Pikaraoke. #}
-					<a id="update-ytdl-link" class="button is-primary settings-action-btn" href="{{ url_for('admin.update_ytdl') }}">{% trans %}Update yt-dlp{% endtrans %}</a>
+					{# MSG: Text for the button which will try and update yt-dlp on the machine running Pikaraoke. #}
+					<button id="update-ytdl-btn" class="button is-primary settings-action-btn" disabled>{% trans %}Update yt-dlp{% endtrans %}</button>
 				</div>
 				{# A Pi container still reports as a Pi, but has no raspi-config. #}
 				{% if is_pi and not is_container %}
@@ -985,7 +1231,7 @@
 
 		<div class="card mt-5">
 			<header class="card-header py-3 px-5">
-				{# MSG: Title of the card holding the two destructive reset actions, set apart at the foot of the page. #}
+				{# MSG: Title of the card holding the destructive reset action, set apart at the foot of the page. #}
 				<h3 class="m-0">{% trans %}Reset{% endtrans %}</h3>
 			</header>
 			<div class="panel is-shadowless mb-0">
@@ -994,12 +1240,6 @@
 					<span class="settings-action-text">{% trans %}Returns every setting to its default.{% endtrans %}</span>
 					{# MSG: Button which returns every preference to its default. #}
 					<a id="clear-preferences-link" class="button is-danger is-outlined settings-action-btn" href="{{ url_for('preferences.clear_preferences') }}">{% trans %}Reset settings{% endtrans %}</a>
-				</div>
-				<div class="panel-block px-5 py-3 settings-action-row">
-					{# MSG: Help text explaining what Reset all history does. #}
-					<span class="settings-action-text">{% trans %}Deletes every session and every play on record. This cannot be undone.{% endtrans %}</span>
-					{# MSG: Button which deletes the entire play history, every session and every play. #}
-					<button id="reset-history-btn" class="button is-danger is-outlined settings-action-btn">{% trans %}Reset all history{% endtrans %}</button>
 				</div>
 			</div>
 		</div>

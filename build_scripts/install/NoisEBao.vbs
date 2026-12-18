@@ -1,4 +1,4 @@
-' Palco Livre: abre o programa sem janela de terminal.
+' Nois e Bao: abre o programa sem janela de terminal.
 Set fso = CreateObject("Scripting.FileSystemObject")
 dir = fso.GetParentFolderName(WScript.ScriptFullName)
 cmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & dir & "\launch.ps1"""

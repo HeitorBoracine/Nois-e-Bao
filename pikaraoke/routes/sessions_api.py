@@ -10,7 +10,7 @@ from marshmallow import Schema, ValidationError, fields, validate, validates_sch
 
 from pikaraoke.lib.auth import public
 from pikaraoke.lib.current_app import favourite_paths, get_karaoke_instance
-from pikaraoke.lib.play_history_manager import RESET_SCOPES, SESSION_NAME_MAX_LENGTH
+from pikaraoke.lib.play_history_manager import RECORD_TARGETS, SESSION_NAME_MAX_LENGTH
 
 _ = flask_babel.gettext
 
@@ -99,21 +99,10 @@ class SingersQuery(Schema):
 
 
 class ResetHistoryQuery(Schema):
-    """What a reset is allowed to destroy.
+    """Which session's plays to erase. Required: a missing parameter must fail
+    the request, never fall through to wiping more than was asked."""
 
-    scope is required rather than defaulted: a parameter that goes missing must
-    fail the request, never fall through to the wider of two irreversible
-    deletes.
-    """
-
-    scope = fields.String(required=True, validate=validate.OneOf(RESET_SCOPES))
-    session = fields.String(load_default=None, metadata={"description": "UUID when scope=session"})
-
-    @validates_schema
-    def check_session(self, data, **kwargs):
-        if data["scope"] == "session" and not data["session"]:
-            # MSG: Error when resetting one session's plays without saying which session
-            raise ValidationError(_("A session is required"), "session")
+    session = fields.String(required=True, validate=validate.Length(min=1))
 
 
 class ExportQuery(Schema):
@@ -248,14 +237,19 @@ def update_session(form, session_uuid):
 @sessions_api_bp.route("/api/history", methods=["DELETE"])
 @sessions_api_bp.arguments(ResetHistoryQuery, location="query")
 def reset_history(query):
-    """Erase play history: one session's plays, or everything on record."""
+    """Erase one session's plays, leaving the session itself."""
     k = get_karaoke_instance()
-    if query["scope"] == "all":
-        k.play_history.clear_all_history()
-        return jsonify({"success": True})
-
     if not k.play_history.clear_session_plays(query["session"]):
         return jsonify({"success": False, "error": _("Session not found")}), 404
+    return jsonify({"success": True})
+
+
+@sessions_api_bp.route("/api/records/<target>", methods=["DELETE"])
+def clear_records(target):
+    """Erase one kind of usage record (scores, plays, sessions, singers) or all."""
+    if target not in RECORD_TARGETS:
+        return jsonify({"success": False, "error": _("Unknown record type")}), 404
+    get_karaoke_instance().clear_records(target)
     return jsonify({"success": True})
 
 

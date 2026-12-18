@@ -8,7 +8,7 @@ import os
 import shutil
 from typing import Any
 
-from flask_babel import _
+from pikaraoke.lib.i18n import _
 
 from pikaraoke.lib.get_platform import get_data_directory
 
@@ -41,6 +41,10 @@ class PreferenceManager:
         "autoplay": True,
         "youtube_suggestions": False,
         "youtube_suggestions_count": 4,
+        # Lets the queue page fold the suggestions list under its heading.
+        "collapsible_suggestions": False,
+        # Browser whose YouTube login yt-dlp borrows to get past the bot check; "" for none.
+        "youtube_cookies_browser": "",
         # Mirrors the Search page's "Include non-karaoke matches", so the suggestions
         # and the song list on the queue page follow it too.
         "include_non_karaoke": False,

@@ -3,11 +3,14 @@
 import os
 import threading
 
+import flask_babel
 import psutil
 from flask import abort, jsonify
 from flask_smorest import Blueprint
 
 from pikaraoke.lib.current_app import broadcast_event, get_karaoke_instance
+
+_ = flask_babel.gettext
 
 controller_bp = Blueprint("controller", __name__)
 
@@ -23,6 +26,33 @@ def skip():
     return jsonify({"success": True})
 
 
+@controller_bp.route("/api/previous", methods=["POST"])
+def previous():
+    """Play the song sung before this one: it jumps the queue and replaces the playing song."""
+    k = get_karaoke_instance()
+    if not k.queue_previous():
+        return jsonify({"success": False, "error": _("No previous song")}), 409
+    # Only a song on stage is skipped; with nothing playing the queued one just starts.
+    if k.playback_controller.is_playing:
+        broadcast_event("skip", "user command")
+        k.skip()
+    return jsonify({"success": True})
+
+
+@controller_bp.route("/api/playback/neighbors")
+def neighbors():
+    """The song before and the song after the one on stage, null where there is none."""
+    k = get_karaoke_instance()
+    previous_song = k.previous_song()
+    queue = k.queue_manager.queue
+    return jsonify(
+        {
+            "previous": previous_song["title"] if previous_song else None,
+            "next": queue[0]["title"] if queue else None,
+        }
+    )
+
+
 @controller_bp.route("/api/finish", methods=["POST"])
 def finish():
     """End the playing song as if it had played out, so its score shows at once.
@@ -36,8 +66,8 @@ def finish():
 
 
 def is_dev_mode() -> bool:
-    """True when started by the development launcher (iniciar_palcolivre.bat)."""
-    return os.environ.get("PALCOLIVRE_DEV") == "1"
+    """True when started by the development launcher (iniciar_noisebao.bat)."""
+    return os.environ.get("NOISEBAO_DEV") == "1"
 
 
 def _exit_for_restart() -> None:
@@ -50,7 +80,7 @@ def _exit_for_restart() -> None:
             child.kill()
         except psutil.Error:
             pass
-    flag = os.environ.get("PALCOLIVRE_RESTART_FLAG")
+    flag = os.environ.get("NOISEBAO_RESTART_FLAG")
     if flag:
         with open(flag, "w", encoding="utf-8"):
             pass
@@ -125,10 +155,10 @@ def seek(position):
     try:
         seconds = float(position)
     except (TypeError, ValueError):
-        return jsonify({"success": False, "error": "Invalid position"}), 400
+        return jsonify({"success": False, "error": _("Invalid position")}), 400
     target = k.playback_controller.seek(seconds)
     if target is None:
-        return jsonify({"success": False, "error": "Nothing playing"}), 409
+        return jsonify({"success": False, "error": _("Nothing playing")}), 409
     broadcast_event("seek", target)
     return jsonify({"success": True, "position": target})
 

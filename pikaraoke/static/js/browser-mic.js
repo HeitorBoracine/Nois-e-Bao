@@ -1,5 +1,5 @@
 /**
- * Browser / Smartphone real-time YIN pitch detector for Palco Livre scoring.
+ * Browser / Smartphone real-time YIN pitch detector for Nóis é Bão scoring.
  *
  * Designed to stay accurate across tab switches and background/screen-lock:
  * 1. Captures audio on the real-time AudioWorklet thread (with ScriptProcessorNode
@@ -262,9 +262,9 @@
         if ("mediaSession" in navigator) {
           try {
             navigator.mediaSession.metadata = new MediaMetadata({
-              title: "Microfone Palco Livre",
+              title: "Microfone Nóis é Bão",
               artist: "Captando sua voz para pontuação",
-              album: "Palco Livre",
+              album: "Nóis é Bão",
             });
             navigator.mediaSession.playbackState = "playing";
           } catch (_e) {}

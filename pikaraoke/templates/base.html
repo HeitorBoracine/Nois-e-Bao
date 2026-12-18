@@ -10,9 +10,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#181c28">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Palco Livre">
+  <meta name="apple-mobile-web-app-title" content="Nóis é Bão">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/palcolivre-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/noisebao-192.png', v=3) }}">
   <script type=text/javascript src="{{  url_for('static', filename='jquery-3.7.1.min.js') }}"></script>
   <script src="{{  url_for('static', filename='js.cookie-3.0.5.min.js') }}"></script>
   <script src="{{  url_for('static', filename='socket.io-4.8.3.min.js') }}"></script>
@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="{{  url_for('static', filename='phosphor/regular/style.css') }}">
   <link rel="stylesheet" href="{{  url_for('static', filename='custom.css') }}">
   <link rel="stylesheet" href="{{  url_for('static', filename='party.css') }}">
-  <link rel="icon" type="image/png" href="{{  url_for('static', filename='icons/palcolivre-192.png') }}">
+  <link rel="icon" type="image/png" href="{{  url_for('static', filename='icons/noisebao-192.png', v=3) }}">
 
   <script>
     window.pikaraokeConfig = {
@@ -198,32 +198,53 @@
     // Each toast owns its timer, so a later toast never cuts an earlier one
     // short and a manual close cannot race the auto-expiry.
     function bindToastDismiss($toast, timeout) {
-      function dismiss() {
+      function dismiss(duration) {
         clearTimeout(timer);
-        $toast.fadeOut(function () { $toast.remove(); });
+        $toast.stop(true).fadeOut(typeof duration === "number" ? duration : 400, function () { $toast.remove(); });
       }
       var timer = setTimeout(dismiss, timeout);
+      $toast.data("dismiss", dismiss);
       $toast.find(".delete").on("click", dismiss);
     }
 
     // Shared by the management stack and the splash; they differ only in the
     // target stack and whether the toast carries a close button.
-    window.addToast = function ($stack, message, categoryClass, { timeout = 3000, closeable = true } = {}) {
+    // A `slot` names a toast that must never pile up (the stars given while tapping fast):
+    // the one already in that slot slips out and the new one takes its place.
+    window.addToast = function ($stack, message, categoryClass, { timeout = 3000, closeable = true, slot = "" } = {}) {
+      var $previous = slot ? $stack.children().filter(function () { return $(this).data("slot") === slot; }) : $();
       var $toast = $('<div class="notification mb-0"></div>')
         .addClass(categoryClass);
       if (closeable) {
         $toast.append($('<button class="delete" aria-label="close"></button>'));
       }
       $toast.append($('<div class="flash"></div>').text(message));
+      $toast.data("slot", slot);
       $stack.append($toast);
-      $toast.hide().fadeIn();
+      $toast.hide();
+      if ($previous.length) {
+        // Only the last toast tapped in a burst waits its turn: the ones before it are
+        // already on their way out, so the stack never holds more than one of the slot.
+        $previous.each(function () { $(this).data("dismiss")(120); });
+        $toast.delay(120).fadeIn(180);
+      } else {
+        $toast.fadeIn();
+      }
       bindToastDismiss($toast, timeout);
       return $toast;
     }
 
+    // Shakes a locked control that was tapped, restarting the animation on a quick second tap.
+    window.shakeDenied = function (el) {
+      el.classList.remove("is-denied");
+      void el.offsetWidth;
+      el.classList.add("is-denied");
+      el.addEventListener("animationend", function () { el.classList.remove("is-denied"); }, { once: true });
+    };
+
     // Global: templates and spa-navigation.js both fire it.
-    window.showNotification = function (message, categoryClass, timeout = 3000) {
-      window.addToast($("#notification-stack"), message, categoryClass, { timeout });
+    window.showNotification = function (message, categoryClass, timeout = 3000, slot = "") {
+      window.addToast($("#notification-stack"), message, categoryClass, { timeout, slot });
     }
 
     function getUserCookie() {
@@ -1125,7 +1146,7 @@
     <nav class="navbar app-topbar" role="navigation" aria-label="main navigation">
       <div class="navbar-brand ml-0" id="brand">
         <a class="app-brand-link" href="{{ url_for('home.home') }}">
-          <img class="app-brand-icon" src="{{ url_for('static', filename='icons/palcolivre-192.png') }}" alt="Palco Livre" />
+          <img class="app-brand-icon" src="{{ url_for('static', filename='icons/noisebao-192.png') }}" alt="Nóis é Bão" />
           <span class="app-brand-title">{{ site_title }}</span>
         </a>
 
@@ -1278,7 +1299,7 @@
     {% set _needs_guest_name = not (request.cookies.get('user') or '').strip() %}
     <div id="palco-name-gate" class="palco-name-gate{% if _needs_guest_name %} is-active{% endif %}" role="dialog" aria-modal="true" aria-labelledby="palco-gate-title">
       <div class="palco-name-gate-card">
-        <img class="palco-name-gate-logo" src="{{ url_for('static', filename='icons/palcolivre-192.png') }}" alt="{{ site_title }}" />
+        <img class="palco-name-gate-logo" src="{{ url_for('static', filename='icons/noisebao-192.png') }}" alt="{{ site_title }}" />
         <h2 id="palco-gate-title" class="title is-4 has-text-white mb-2">Bem-vindo ao {{ site_title }}!</h2>
         <p class="is-size-7 has-text-grey-light mb-4">
           Digite seu nome para entrar na festa — assim todos sabem quem escolheu as músicas e quem está interagindo.

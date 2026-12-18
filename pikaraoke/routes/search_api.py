@@ -88,7 +88,7 @@ def preview(query):
     """Get a direct stream URL for previewing a YouTube video."""
     stream_url = get_stream_url(query["url"])
     if stream_url is None:
-        return jsonify({"error": "Could not fetch stream URL"}), 500
+        return jsonify({"error": _("Could not fetch stream URL")}), 500
     return jsonify({"stream_url": stream_url})
 
 

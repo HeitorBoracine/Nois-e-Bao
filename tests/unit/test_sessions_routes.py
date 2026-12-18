@@ -460,44 +460,42 @@ class TestRankingsSessionFilter:
         assert render.call_args.kwargs["sessions"][0]["name"] == "Fri"
 
 
+class TestClearRecords:
+    @pytest.mark.parametrize("target", ["scores", "plays", "sessions", "singers", "all"])
+    def test_clears_the_named_target(self, admin_client, karaoke, target):
+        response = admin_client.delete(f"/api/records/{target}")
+
+        assert response.status_code == 200
+        karaoke.clear_records.assert_called_once_with(target)
+
+    def test_unknown_target_destroys_nothing(self, admin_client, karaoke):
+        response = admin_client.delete("/api/records/everything")
+
+        assert response.status_code == 404
+        karaoke.clear_records.assert_not_called()
+
+
 class TestResetHistory:
     """Wiping the log is irreversible, so the scope is never inferred."""
 
     def test_clears_one_session(self, admin_client, karaoke):
         karaoke.play_history.clear_session_plays.return_value = True
 
-        response = admin_client.delete("/api/history?scope=session&session=abc")
+        response = admin_client.delete("/api/history?session=abc")
 
         assert response.status_code == 200
         karaoke.play_history.clear_session_plays.assert_called_once_with("abc")
-        karaoke.play_history.clear_all_history.assert_not_called()
-
-    def test_clears_everything(self, admin_client, karaoke):
-        response = admin_client.delete("/api/history?scope=all")
-
-        assert response.status_code == 200
-        karaoke.play_history.clear_all_history.assert_called_once_with()
-        karaoke.play_history.clear_session_plays.assert_not_called()
 
     def test_unknown_session_is_not_found(self, admin_client, karaoke):
         karaoke.play_history.clear_session_plays.return_value = False
 
-        response = admin_client.delete("/api/history?scope=session&session=gone")
+        response = admin_client.delete("/api/history?session=gone")
 
         assert response.status_code == 404
 
-    @pytest.mark.parametrize(
-        "query",
-        [
-            "",  # no scope at all must not fall through to wiping everything
-            "?scope=everything",
-            "?scope=session",  # scoped, but to no session in particular
-            "?session=abc",
-        ],
-    )
-    def test_ambiguous_request_destroys_nothing(self, admin_client, karaoke, query):
+    @pytest.mark.parametrize("query", ["", "?session="])
+    def test_request_without_a_session_destroys_nothing(self, admin_client, karaoke, query):
         response = admin_client.delete("/api/history" + query)
 
         assert response.status_code == 422
-        karaoke.play_history.clear_all_history.assert_not_called()
         karaoke.play_history.clear_session_plays.assert_not_called()

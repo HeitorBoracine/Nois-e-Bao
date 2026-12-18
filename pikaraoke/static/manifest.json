@@ -1,6 +1,6 @@
 {
-  "name": "Palco Livre — Karaokê",
-  "short_name": "Palco Livre",
+  "name": "Nóis é Bão — Karaokê",
+  "short_name": "Nóis é Bão",
   "description": "Karaokê open source com YouTube, arquivos locais, reações ao vivo, votação e pontuação por microfone.",
   "lang": "pt-BR",
   "start_url": "/",
@@ -10,13 +10,13 @@
   "theme_color": "#181c28",
   "icons": [
     {
-      "src": "/static/icons/palcolivre-192.png",
+      "src": "/static/icons/noisebao-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/static/icons/palcolivre-512.png",
+      "src": "/static/icons/noisebao-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

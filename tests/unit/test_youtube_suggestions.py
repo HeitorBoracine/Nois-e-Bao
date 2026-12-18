@@ -437,3 +437,26 @@ def test_a_waiting_suggestion_that_repeats_a_song_in_the_queue_is_removed(
     queue_manager.enqueue(make_yt_stream_uri("qqqqqqqqqq1", "Raimundos - Mulher de Fases"), "Ana")
 
     assert not any("Fases" in unquote(item["title"]) for item in suggested(queue_manager))
+
+
+def test_clearing_the_queue_does_not_bring_suggestions_back(suggestions, queue_manager):
+    """Clear all means an empty queue and silence: with nothing left to follow, no
+    recommendation may be queued, even though the song that was playing is remembered."""
+    suggestions.on_song_started(uri(SEED))
+    assert suggested(queue_manager)
+
+    queue_manager.queue_clear()
+
+    assert queue_manager.queue == []
+    suggestions.ensure_suggestion()
+    assert queue_manager.queue == []
+
+
+def test_a_suggestion_looked_up_before_the_clear_is_dropped(suggestions, queue_manager):
+    suggestions.on_song_started(uri(SEED))
+    queue_manager.queue_clear()
+    suggestions._refresh_epoch = suggestions._epoch - 1  # a lookup that began before the clear
+
+    suggestions._queue_next(SEED)
+
+    assert queue_manager.queue == []

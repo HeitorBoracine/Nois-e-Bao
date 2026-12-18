@@ -1,6 +1,6 @@
 """Direct YouTube streaming resolver with strict max-resolution cap.
 
-Allows Palco Livre to queue and play YouTube karaoke tracks via live FFmpeg HLS
+Allows Nóis é Bão to queue and play YouTube karaoke tracks via live FFmpeg HLS
 streaming without downloading permanent files to the local `musicas/` folder,
 while keeping pitch transposition, volume, pause/resume/skip, and zero ads.
 
@@ -39,6 +39,21 @@ DEFAULT_MAX_RESOLUTION = 1080
 MAX_SUPPORTED_RESOLUTION = 2160
 
 _RESOLVE_TIMEOUT_S = 25
+
+# How long background prefetching stays quiet after YouTube asks for proof of a
+# human: every further request only prolongs the block.
+_BOT_CHECK_COOLDOWN_S = 600
+_bot_check_until = 0.0
+
+
+def reset_bot_check_cooldown() -> None:
+    """Forget a recent bot check, for when the login it was blamed on has changed."""
+    global _bot_check_until
+    _bot_check_until = 0.0
+
+
+class YouTubeBotCheckError(RuntimeError):
+    """YouTube refused to serve the video until the caller proves to be a human."""
 _VERIFY_TIMEOUT_S = 6
 _STREAM_CACHE_TTL_S = 900.0  # 15 min (YouTube signed stream URLs stay valid ~6h)
 
@@ -388,6 +403,10 @@ def _extract_video_info(
         logging.error(f"Could not run yt-dlp for direct stream: {exc}")
         return None
 
+    if proc.returncode != 0 and "confirm you" in proc.stderr and "not a bot" in proc.stderr:
+        logging.warning(f"YouTube is asking for proof of a human for {video_id} ({player_client})")
+        raise YouTubeBotCheckError(video_id)
+
     if proc.returncode != 0 or not proc.stdout.strip():
         logging.warning(
             f"yt-dlp format extraction failed for {video_id}: {proc.stderr.strip()[:400]}"
@@ -449,14 +468,21 @@ def resolve_youtube_stream(
     resolved: ResolvedYouTubeStream | None = None
     try:
         # First try default client (provides BOTH 1080p HTTPS DASH AND 1080p HLS m3u8 in one JSON!).
-        # Only fall back to android client if default extraction completely failed.
-        for client in (None, "android"):
-            info = _extract_video_info(
-                video_id,
-                player_client=client,
-                youtubedl_proxy=youtubedl_proxy,
-                additional_ytdl_args=additional_ytdl_args,
-            )
+        # Only fall back if default extraction completely failed. The embedded player is the
+        # fallback that gets through when the default ones are asked for proof of a human, even
+        # with a signed-in account (it tops out around 480p, which beats no video at all).
+        blocked: YouTubeBotCheckError | None = None
+        for client in (None, "web_embedded", "android"):
+            try:
+                info = _extract_video_info(
+                    video_id,
+                    player_client=client,
+                    youtubedl_proxy=youtubedl_proxy,
+                    additional_ytdl_args=additional_ytdl_args,
+                )
+            except YouTubeBotCheckError as exc:
+                blocked = exc
+                continue
             if not info:
                 continue
 
@@ -476,6 +502,11 @@ def resolve_youtube_stream(
             if resolved is not None:
                 break
 
+        if resolved is None and blocked is not None:
+            global _bot_check_until
+            _bot_check_until = time.monotonic() + _BOT_CHECK_COOLDOWN_S
+            logging.error(f"Every YouTube client was asked for proof of a human for {video_id}")
+            raise blocked
         if resolved is not None and use_cache:
             with _CACHE_LOCK:
                 _STREAM_CACHE[key] = (time.monotonic(), resolved)
@@ -502,6 +533,9 @@ def prefetch_youtube_stream(
     else:
         return
 
+    if time.monotonic() < _bot_check_until:
+        return
+
     cap = normalize_max_resolution(max_height)
     if get_cached_youtube_stream(video_id, cap) is not None:
         return
@@ -518,6 +552,8 @@ def prefetch_youtube_stream(
                 additional_ytdl_args=additional_ytdl_args,
                 use_cache=True,
             )
+        except YouTubeBotCheckError:
+            pass  # already logged where it was raised, and the cooldown is set
         except Exception as exc:
             logging.debug(f"Background YouTube prefetch failed for {video_id}: {exc}")
 

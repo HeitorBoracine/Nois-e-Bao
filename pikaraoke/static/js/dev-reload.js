@@ -1,5 +1,5 @@
 // Development launcher only: Ctrl+F5 restarts the whole server, then reloads this page
-// once it answers again. Loaded by base.html only when PALCOLIVRE_DEV=1.
+// once it answers again. Loaded by base.html only when NOISEBAO_DEV=1.
 (function () {
   "use strict";
 

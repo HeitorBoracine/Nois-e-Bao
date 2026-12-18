@@ -29,7 +29,7 @@ coverage/
 # Script output
 scripts/itunes_report.csv
 
-# PalcoLivre: local songs and update scratch
+# Nóis é Bão: local songs and update scratch
 musicas/
 .update/
 .update_backup/

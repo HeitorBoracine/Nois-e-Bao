@@ -56,6 +56,23 @@ def get_youtubedl_version() -> str:
         return "Error"
 
 
+def get_latest_youtubedl_version() -> str | None:
+    """Ask GitHub for the newest yt-dlp release, None when it cannot be reached."""
+    # Lazy so importing this module never pulls requests in ahead of gevent's
+    # monkey-patching (mirrors _serves_bytes).
+    import requests
+
+    try:
+        response = requests.get(
+            "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest", timeout=10
+        )
+        response.raise_for_status()
+        return response.json()["tag_name"]
+    except (requests.RequestException, KeyError, ValueError) as e:
+        logging.warning(f"Could not look up the latest yt-dlp release: {e}")
+        return None
+
+
 def get_youtube_id_from_url(url: str) -> str | None:
     """Extract the YouTube video ID from a URL.
 
@@ -406,12 +423,13 @@ _VERIFY_TIMEOUT_SECONDS = 5
 def _resolve_stream_url(video_url: str) -> str | None:
     """Ask yt-dlp for a progressive stream URL. No guarantee it will serve bytes."""
     # YouTube refuses the stream URLs yt-dlp's default client resolves, but serves android's.
+    # With a signed-in account android is skipped, so the embedded player stands in for it.
     cmd = ytdlp_command() + [
         "-g",
         "-f",
         PREVIEW_FORMAT,
         "--extractor-args",
-        "youtube:player_client=android",
+        "youtube:player_client=android,web_embedded",
     ]
     cmd += _js_runtime_args()
     cmd += ["--", video_url]

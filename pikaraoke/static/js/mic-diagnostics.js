@@ -1,5 +1,5 @@
 /**
- * Phone-side microphone diagnostics for Palco Livre.
+ * Phone-side microphone diagnostics for Nóis é Bão.
  *
  * Records a timeline (errors, socket, audio, visibility), samples the live capture every
  * second, can run active tests (HTTP and socket latency, raw microphone level per
@@ -484,7 +484,7 @@
   async function buildClientReport() {
     const extra = await asyncInfo();
     return (
-      "RELATORIO DE DIAGNOSTICO DO MICROFONE - PALCO LIVRE (lado do celular)\n" +
+      "RELATORIO DE DIAGNOSTICO DO MICROFONE - NOIS E BAO (lado do celular)\n" +
       section("LEITURA AUTOMATICA (resumo das causas provaveis)", interpretation()) +
       section("DISPOSITIVO E NAVEGADOR", staticInfo().concat(extra)) +
       section("MICROFONE DO APP AGORA", micLines()) +

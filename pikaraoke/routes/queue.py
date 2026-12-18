@@ -53,5 +53,6 @@ def queue():
         admin=is_admin(),
         autoplay=k.preferences.get_or_default("autoplay"),
         youtube_suggestions=k.preferences.get_or_default("youtube_suggestions"),
+        collapsible_suggestions=k.preferences.get_or_default("collapsible_suggestions"),
         show_local_library=show_local_library,
     )

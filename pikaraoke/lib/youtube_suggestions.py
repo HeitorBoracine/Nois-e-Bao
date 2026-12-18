@@ -159,8 +159,13 @@ class SuggestionManager:
         # How many of the next suggestions must be songs to listen to: set when the singer
         # just allowed non-karaoke, so every waiting suggestion follows the new choice.
         self._wants_listen = 0
+        # Bumped when the queue is emptied, so a suggestion still being looked up for
+        # the old queue is dropped instead of appearing in the new, empty one.
+        self._epoch = 0
+        self._refresh_epoch = 0
         events.on("queue_update", self.ensure_suggestion)
         events.on("skip_requested", self._on_queue_cleared)
+        events.on("queue_cleared", self._on_queue_emptied)
         events.on("song_ended", lambda *_: self._on_song_ended())
 
     def on_song_started(self, song_path: str) -> None:
@@ -230,6 +235,7 @@ class SuggestionManager:
             else:
                 return  # nothing to follow, or every Mix has nothing left to offer
             self._busy = True
+            self._refresh_epoch = self._epoch
         self._run_async(self._refresh, seed)
 
     def _drop_repeated_suggestions(self) -> None:
@@ -308,6 +314,12 @@ class SuggestionManager:
     def _on_queue_cleared(self) -> None:
         with self._lock:
             self._playing_id = None
+
+    def _on_queue_emptied(self) -> None:
+        """"Clear all" was pressed: nothing is left to follow, so no suggestion is wanted."""
+        with self._lock:
+            self._playing_id = None
+            self._epoch += 1
 
     def _refresh(self, seed: str) -> None:
         """Queue the next recommendation for `seed`."""
@@ -445,6 +457,8 @@ class SuggestionManager:
         video_id, raw_title = picked
         # Same catalog clean-up the search results get, outside the lock: it is a network call.
         title = standardize_song_identity(raw_title)[0] or raw_title
+        if self._epoch != self._refresh_epoch:
+            return  # the queue was cleared while this was being looked up
         result = self._queue.enqueue(
             make_yt_stream_uri(video_id, title),
             SUGGESTION_SINGER,

@@ -500,6 +500,22 @@ class TestStreamManagerPlayFile:
         assert result.error is not None
 
     @patch("flask_babel._", side_effect=lambda x: x)
+    @patch("pikaraoke.lib.stream_manager.FileResolver")
+    def test_play_file_flags_a_youtube_bot_check_as_blocked(
+        self, mock_resolver_class, mock_gettext, test_prefs
+    ):
+        """A bot check fails every YouTube song alike, so the caller must stop trying."""
+        from pikaraoke.lib.youtube_stream import YouTubeBotCheckError
+
+        sm = StreamManager(test_prefs)
+        mock_resolver_class.side_effect = YouTubeBotCheckError("abc")
+
+        result = sm.play_file("/songs/nonexistent.mp4")
+
+        assert result.success is False
+        assert result.blocked is True
+
+    @patch("flask_babel._", side_effect=lambda x: x)
     @patch("pikaraoke.lib.stream_manager.is_transcoding_required", return_value=False)
     @patch("pikaraoke.lib.stream_manager.FileResolver")
     def test_play_file_copies_when_no_transcoding_needed(

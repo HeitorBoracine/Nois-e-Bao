@@ -4,6 +4,7 @@ import uuid
 
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.karaoke_database import KaraokeDatabase
+from pikaraoke.lib.queue_manager import PLACEHOLDER_SINGERS
 from pikaraoke.lib.singer_manager import SingerManager
 
 # A session name is shown across a TV on the splash screen at 2rem with wide
@@ -17,8 +18,8 @@ SESSION_NAME_MAX_LENGTH = 60
 # evening into two sessions; short enough that tonight is never yesterday's.
 STALE_SESSION_HOURS = 6
 
-# What a reset is allowed to destroy: every play on record, or one session's.
-RESET_SCOPES = ["all", "session"]
+# What the settings page can wipe: each kind of usage record, or all of them.
+RECORD_TARGETS = ["scores", "plays", "sessions", "singers", "all"]
 
 
 # Which song a play was of, as one groupable value.
@@ -140,6 +141,8 @@ class PlayHistoryManager:
         self._current_performer: str | None = None
         self._resuming = False
         self._close_orphaned_plays()
+        # Plays up to here belong to earlier runs: "previous song" only looks past this mark.
+        self._run_start_play_id: int = self._last_play_id()
         # Give any play recorded before singers existed its singer_id, so the
         # joins below never drop a row. Idempotent, so it runs on every start-up.
         self.singers.backfill()
@@ -602,6 +605,12 @@ class PlayHistoryManager:
                 a report of what was sung.
         """
         where, params = _plays_filter(session_uuid, _SUNG if completed_only else None)
+        # YouTube and Randomizer queue songs but never sing them, so they are no
+        # singer to rank or to suggest.
+        marks = ",".join("?" * len(PLACEHOLDER_SINGERS))
+        people_only = f"p.singer_id NOT IN (SELECT id FROM singers WHERE LOWER(name) IN ({marks}))"
+        where = f"{where} AND {people_only}" if where else f"WHERE {people_only}"
+        params += tuple(PLACEHOLDER_SINGERS)
 
         limit_clause = ""
         if limit is not None:
@@ -712,6 +721,33 @@ class PlayHistoryManager:
         cursor = self.db.execute("DELETE FROM plays WHERE id = ?", (play_id,))
         return cursor.rowcount > 0
 
+    def _last_play_id(self) -> int:
+        rows = self.db.query("SELECT COALESCE(MAX(id), 0) AS last_id FROM plays")
+        return rows[0]["last_id"]
+
+    def get_previous_play(self) -> dict | None:
+        """The latest play that has ended in this run and session: the song before the one on stage.
+
+        The play in progress has no end yet, so it is never its own predecessor, and plays
+        from earlier runs or sessions do not count: the first song has nothing before it.
+        Carries the library file when the song still has one, for a replay.
+        """
+        session = self.get_current_session()
+        if session is None:
+            return None
+        rows = self.db.query(
+            """
+            SELECT p.youtube_id, p.song_title, p.performer, s.file_path
+            FROM plays p
+            LEFT JOIN songs s ON s.id = p.song_id
+            WHERE p.ended_at IS NOT NULL AND p.id > ? AND p.session_id = ?
+            ORDER BY p.id DESC
+            LIMIT 1
+            """,
+            (self._run_start_play_id, session["id"]),
+        )
+        return dict(rows[0]) if rows else None
+
     def clear_session_plays(self, session_uuid: str) -> bool:
         """Delete every play in a session, leaving the session itself standing.
 
@@ -738,6 +774,15 @@ class PlayHistoryManager:
         transpose restart does not try to reuse a row that is now gone.
         """
         self.db.execute("DELETE FROM plays WHERE singer_id = ?", (singer_id,))
+        self._forget_deleted_play()
+
+    def clear_all_plays(self) -> None:
+        """Delete every play, leaving the sessions standing.
+
+        The song history and the rankings are both read from the plays, so this
+        empties both at once.
+        """
+        self.db.execute("DELETE FROM plays")
         self._forget_deleted_play()
 
     def clear_all_history(self) -> None:

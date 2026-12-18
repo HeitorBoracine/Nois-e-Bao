@@ -36,6 +36,7 @@ from pikaraoke.lib.current_app import (
 from pikaraoke.lib.ffmpeg import is_ffmpeg_installed
 from pikaraoke.lib.file_resolver import delete_tmp_dir
 from pikaraoke.lib.get_platform import get_platform, has_js_runtime, is_windows
+from pikaraoke.lib import i18n
 from pikaraoke.lib.login_throttle import LoginThrottle
 from pikaraoke.lib.network import get_ip
 from pikaraoke.lib.singer_manager import SINGER_NAME_MAX_LENGTH
@@ -72,6 +73,7 @@ babel = Babel()
 
 
 app = Flask(__name__)
+i18n.bind(app)
 
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
@@ -107,7 +109,7 @@ app.jinja_env.globals.update(
 # Only expose the Swagger UI when --enable-swagger is passed.
 from flask_smorest import Api
 
-app.config["API_TITLE"] = "Palco Livre API"
+app.config["API_TITLE"] = "Nóis é Bão API"
 app.config["API_VERSION"] = VERSION
 app.config["OPENAPI_VERSION"] = "3.0.2"
 app.config["OPENAPI_URL_PREFIX"] = "/"
@@ -160,7 +162,7 @@ def get_locale() -> str | None:
     if request.args.get("lang"):
         session["lang"] = request.args.get("lang")
         locale = session.get("lang", "pt_BR")
-    # Use browser header, defaulting to Brazilian Portuguese for Palco Livre
+    # Use browser header, defaulting to Brazilian Portuguese for Nóis é Bão
     else:
         locale = request.accept_languages.best_match(LANGUAGES.keys()) or "pt_BR"
 
@@ -355,7 +357,7 @@ def main() -> None:
         )
 
     # expose shared configuration variables to the flask app
-    app.config["SITE_NAME"] = "Palco Livre"
+    app.config["SITE_NAME"] = "Nóis é Bão"
 
     # Expose some functions to jinja templates. The session globals are bound at
     # import instead; these two need the Karaoke instance, which only exists here.
@@ -420,7 +422,7 @@ def main() -> None:
         if https_server:
             refresh_guest_url()
             logging.info(
-                f"Palco Livre HTTPS (padrão para celulares e microfone) ativo em https://{k.ip}:{https_port}"
+                f"Nóis é Bão HTTPS (padrão para celulares e microfone) ativo em https://{k.ip}:{https_port}"
             )
     except OSError as exc:
         logging.warning(f"Nao foi possivel iniciar servidor HTTPS na porta {https_port}: {exc}")

@@ -10,14 +10,16 @@ import threading
 import time
 
 import flask_babel
-from flask import Response, flash, redirect, session, url_for
+from flask import Response, flash, jsonify, redirect, request, session, url_for
 from flask_smorest import Blueprint
 from marshmallow import Schema, fields
 
 from pikaraoke.karaoke import Karaoke
 from pikaraoke.lib.auth import grant_admin_session, log_in, public
 from pikaraoke.lib.current_app import get_admin_auth, get_karaoke_instance
-from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
+from pikaraoke.lib.youtube_stream import reset_bot_check_cooldown
+from pikaraoke.lib.ytdlp_binary import has_cookies_file, remove_cookies_file, save_cookies_file
+from pikaraoke.lib.ytdlp_updater import YtdlpUpdater
 
 _ = flask_babel.gettext
 
@@ -91,23 +93,67 @@ def delayed_halt(k: Karaoke, steps: list[HostStep], refused: str = "") -> None:
         sys.exit()
 
 
-@admin_bp.route("/update_ytdl", methods=["POST"])
-def update_ytdl():
-    """Update yt-dlp to the latest version."""
-    k = get_karaoke_instance()
+# One byte past the limit save_cookies_file allows, so an oversized upload is read whole
+# enough to be refused rather than silently cut to a valid-looking size.
+_MAX_COOKIES_UPLOAD = 1_000_001
 
-    def update_youtube_dl():
-        time.sleep(3)
-        k.youtubedl_version = upgrade_youtubedl()
 
-    flash(
-        # MSG: Message shown after starting the yt-dlp update.
-        _("Updating yt-dlp! Should take a minute or two... "),
-        "is-warning",
+class YtdlStatusQuery(Schema):
+    check = fields.Boolean(
+        load_default=False,
+        metadata={"description": "Ask GitHub whether a newer release exists first"},
     )
-    th = threading.Thread(target=update_youtube_dl)
-    th.start()
-    return redirect(url_for("settings.settings"))
+
+
+def _ytdlp_updater() -> YtdlpUpdater:
+    """The updater for the running app, made on first use so it reads the live version."""
+    k = get_karaoke_instance()
+    if not hasattr(k, "ytdlp_updater"):
+        k.ytdlp_updater = YtdlpUpdater(
+            installed_version=lambda: k.youtubedl_version,
+            on_installed=lambda version: setattr(k, "youtubedl_version", version),
+        )
+    return k.ytdlp_updater
+
+
+@admin_bp.route("/api/ytdl/status")
+@admin_bp.arguments(YtdlStatusQuery, location="query")
+def ytdl_status(query):
+    """Where the yt-dlp update stands: installed and latest versions, step and result."""
+    updater = _ytdlp_updater()
+    if query["check"]:
+        updater.refresh_latest()
+    return jsonify(updater.status())
+
+
+@admin_bp.route("/api/ytdl/update", methods=["POST"])
+def update_ytdl():
+    """Update yt-dlp to the latest version, in the background."""
+    return jsonify({"started": _ytdlp_updater().start()})
+
+
+@admin_bp.route("/api/youtube/cookies")
+def youtube_cookies_status():
+    """Whether a cookies.txt has been imported."""
+    return jsonify({"imported": has_cookies_file()})
+
+
+@admin_bp.route("/api/youtube/cookies", methods=["POST"])
+def import_youtube_cookies():
+    """Import a cookies.txt exported from a browser signed in to YouTube."""
+    upload = request.files.get("file")
+    if upload is None or not save_cookies_file(upload.read(_MAX_COOKIES_UPLOAD)):
+        return jsonify({"success": False, "error": _("That is not a valid cookies.txt")}), 400
+    reset_bot_check_cooldown()
+    return jsonify({"success": True})
+
+
+@admin_bp.route("/api/youtube/cookies", methods=["DELETE"])
+def remove_youtube_cookies():
+    """Forget the imported cookies.txt."""
+    remove_cookies_file()
+    reset_bot_check_cooldown()
+    return jsonify({"success": True})
 
 
 def _announce_halt(message: str, steps: list[HostStep], refused: str = "") -> Response:

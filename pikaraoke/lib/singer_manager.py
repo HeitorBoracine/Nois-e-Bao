@@ -302,9 +302,12 @@ class SingerManager:
         """Every singer with play count, added date and merge status, for the admin page.
 
         Named columns, never SELECT *, so secret_hash never leaves the database.
-        A tombstone carries the surviving name to show "merged into Dave".
+        A tombstone carries the surviving name to show "merged into Dave". The
+        system names (YouTube, Randomizer) are left out: they queue songs but are
+        no singer, so there is nothing to merge, rename or delete.
         """
-        rows = self.db.query("""
+        marks = ",".join("?" * len(PLACEHOLDER_SINGERS))
+        rows = self.db.query(f"""
             SELECT s.id,
                    s.name,
                    s.merged_into,
@@ -315,17 +318,11 @@ class SingerManager:
             FROM singers s
             LEFT JOIN plays p ON p.singer_id = s.id
             LEFT JOIN singers surv ON surv.id = s.merged_into
+            WHERE LOWER(s.name) NOT IN ({marks})
             GROUP BY s.id
             ORDER BY s.name COLLATE NOCASE
-            """)
-        roster = []
-        for row in rows:
-            singer = dict(row)
-            # Randomizer and Pikaraoke are the system's own names, not people: the
-            # page excludes them from merge and delete, as rename already does.
-            singer["is_system"] = singer["name"].lower() in PLACEHOLDER_SINGERS
-            roster.append(singer)
-        return roster
+            """, tuple(PLACEHOLDER_SINGERS))
+        return [dict(row) for row in rows]
 
     def merged_into_name(self, name: str) -> str | None:
         """The surviving name when `name` is a merge tombstone, else None.
@@ -378,6 +375,15 @@ class SingerManager:
         )
         self.db.execute("UPDATE singers SET merged_into = ? WHERE id = ?", (survivor_id, loser_id))
         return True
+
+    def delete_all(self) -> None:
+        """Remove every singer, cascading their favourites.
+
+        The caller clears the plays first: plays.singer_id has no delete-cascade,
+        so a singer that still has one cannot be removed. A system name's row
+        goes too and is simply recreated the next time it queues a song.
+        """
+        self.db.execute("DELETE FROM singers")
 
     def delete_singer(self, name: str) -> bool:
         """Remove a singer row, cascading its favourites, preferences and tombstones.

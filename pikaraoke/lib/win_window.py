@@ -1,4 +1,4 @@
-"""Windows only: give the splash window the Palco Livre icon on the taskbar.
+"""Windows only: give the splash window the Nóis é Bão icon on the taskbar.
 
 Chrome's app window shows Chrome's own icon. Two things change that: the window's
 icon (WM_SETICON), and the window's AppUserModelID, which makes Windows group it
@@ -15,7 +15,7 @@ import threading
 import time
 from ctypes import wintypes
 
-AUMID = "PalcoLivre.Splash"
+AUMID = "NoisEBao.Splash"
 
 
 def brand_windows_of_process(pid: int, ico_path: str, timeout_s: float = 40.0) -> None:

@@ -12,7 +12,7 @@ import os
 import random
 from typing import Any, Callable
 
-from flask_babel import _
+from pikaraoke.lib.i18n import _
 
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
@@ -333,6 +333,9 @@ class QueueManager:
         """Clear all songs from the queue and skip current song."""
         # MSG: Message shown after the queue is cleared
         self._events.emit("notification", _("Clear queue"), "danger")
+        # Before the queue update below: that is what asks for suggestions, and with the
+        # playing song still remembered it would find one to follow.
+        self._events.emit("queue_cleared")
         self.queue = []
         self._events.emit("queue_update")
         self._events.emit("now_playing_update")

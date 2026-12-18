@@ -1324,6 +1324,58 @@ class TestClearHistory:
         assert history.get_plays() == []
         assert history.get_current_session() is None
 
+    def test_clearing_every_play_keeps_the_sessions(self, history, song_id):
+        history.start_session("One")
+        history.record_play(song_id, None, "Alice", "A Song")
+
+        history.clear_all_plays()
+
+        assert history.get_plays() == []
+        assert [s["name"] for s in history.get_sessions()] == ["One"]
+
+    def test_deleting_every_singer_leaves_none(self, history, song_id):
+        history.record_play(song_id, None, "Alice", "A Song")
+        history.record_play(song_id, None, "YouTube", "A Song")
+        history.clear_all_plays()
+
+        history.singers.delete_all()
+
+        assert history.singers.get_roster() == []
+        assert history.singers.find("YouTube") is None
+
+    def test_system_names_are_not_ranked_as_singers(self, history, song_id):
+        history.record_play(song_id, None, "Alice", "A Song")
+        history.record_play(song_id, None, "YouTube", "A Song")
+
+        assert [s["performer"] for s in history.get_singers()] == ["Alice"]
+
+    def test_the_previous_play_skips_the_one_still_on_stage(self, history, events, song_id):
+        history.record_play(song_id, None, "Alice", "First Song")
+        events.emit("song_ended", "complete")
+        history.record_play(song_id, None, "Bob", "Second Song")
+
+        previous = history.get_previous_play()
+
+        assert previous["song_title"] == "First Song"
+        assert previous["performer"] == "Alice"
+        assert previous["file_path"] == "/songs/a.mp4"
+
+    def test_there_is_no_previous_play_before_one_has_ended(self, history, song_id):
+        history.record_play(song_id, None, "Alice", "First Song")
+
+        assert history.get_previous_play() is None
+
+    def test_plays_from_an_earlier_run_are_not_the_previous_song(self, history, events, db, song_id):
+        history.record_play(song_id, None, "Alice", "Last Night")
+        events.emit("song_ended", "complete")
+
+        restarted = PlayHistoryManager(
+            db=db, events=events, singers=SingerManager(db, events, lambda p: p)
+        )
+        restarted.record_play(song_id, None, "Bob", "First Today")
+
+        assert restarted.get_previous_play() is None
+
     def test_reset_announces_the_session_going_away(self, history, events, song_id):
         """The splash screen and nav ribbon show the session name and never
         reload, so they only learn it has gone from this event."""

@@ -1,4 +1,4 @@
-"""REST API endpoints for PalcoLivre party, social, playlist, and scoring features."""
+"""REST API endpoints for Nóis é Bão party, social, playlist, and scoring features."""
 
 from __future__ import annotations
 
@@ -34,6 +34,8 @@ def get_party_state():
     k = get_karaoke_instance()
     state = k.party_manager.get_state(include_pending=is_admin())
     state["scoring"] = k.scoring_engine.get_status()
+    # Lets a reloaded page paint the stars its owner already gave.
+    state["my_votes"] = k.party_manager.votes_of(request.args.get("voter", ""))
     return jsonify(state)
 
 
@@ -192,7 +194,7 @@ def add_playlist_item(playlist_id: int):
 @party_api_bp.route("/api/party/playlists/<int:playlist_id>/import_youtube", methods=["POST"])
 @public
 def import_youtube_playlist(playlist_id: int):
-    """Import a single YouTube video URL or an entire YouTube playlist URL into a Palco Livre playlist."""
+    """Import a single YouTube video URL or an entire YouTube playlist URL into a Nóis é Bão playlist."""
     from pikaraoke.lib.youtube_dl import extract_youtube_url_or_playlist
 
     k = get_karaoke_instance()
@@ -286,7 +288,7 @@ def start_tournament():
     """Start a named karaoke tournament (host-only)."""
     k = get_karaoke_instance()
     data = request.get_json(silent=True) or request.form or {}
-    name = str(data.get("name", "Torneio Palco Livre"))
+    name = str(data.get("name", "Torneio Nóis é Bão"))
     return jsonify({"ok": True, **k.party_manager.start_tournament(name)})
 
 

@@ -1,4 +1,4 @@
-"""Party & social engine for PalcoLivre.
+"""Party & social engine for Nóis é Bão.
 
 Brings together the best social, playlist, voting, reaction, comment, duet,
 photo snapshot, and tournament leaderboard features inspired by VS Karaoke 5.0,
@@ -365,18 +365,39 @@ class PartyManager:
         except (TypeError, ValueError):
             return {"ok": False, "error": "Nota inválida"}
         stars_int = max(1, min(5, stars_int))
+        voter_name = (voter_key or "").strip()[:30] or "Convidado"
         key = (voter_key or "anon").strip().lower()[:64]
 
         target = (target or "").strip()[:40]
         with self._lock:
-            if target:
-                self._target_votes.setdefault(target, {})[key] = stars_int
-            else:
-                self._votes[key] = stars_int
+            votes = self._target_votes.setdefault(target, {}) if target else self._votes
+            changed = votes.get(key) != stars_int
+            votes[key] = stars_int
 
         summary = self.get_vote_summary()
         self._emit("party_vote_update", summary)
+        # Tapping the same stars again is not news: only a new or changed vote shows on the TV.
+        if changed:
+            self._emit(
+                "party_vote_cast",
+                {
+                    "sender": voter_name,
+                    "stars": stars_int,
+                    "target": target,
+                    "show_on_tv": self.show_reactions_on_tv,
+                },
+            )
         return {"ok": True, "stars": stars_int, "summary": summary}
+
+    def votes_of(self, voter_key: str) -> dict[str, int]:
+        """What one voter gave the current song: stars by target ("" is everyone)."""
+        key = (voter_key or "").strip().lower()[:64]
+        with self._lock:
+            mine = {"": self._votes[key]} if key in self._votes else {}
+            for target, votes in self._target_votes.items():
+                if key in votes:
+                    mine[target] = votes[key]
+        return mine
 
     def get_singer_audience(self, singer_id: str) -> tuple[int | None, int]:
         """Audience score for one of several singers: votes for everyone plus those aimed at them."""
@@ -553,7 +574,7 @@ class PartyManager:
     # ------------------------------------------------------------------
 
     def start_tournament(self, name: str) -> dict[str, Any]:
-        clean = (name or "Torneio Palco Livre").strip()[:60]
+        clean = (name or "Torneio Nóis é Bão").strip()[:60]
         now_utc = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
         with self._lock:
             self.tournament_name = clean
@@ -651,6 +672,10 @@ class PartyManager:
         }
         self._emit("party_score_recorded", record)
         return record
+
+    def clear_scores(self) -> None:
+        """Delete every saved score: the scoreboard, podium and tournament standings."""
+        self.db.execute("DELETE FROM performance_scores")
 
     def get_leaderboard(self, tournament_only: bool = False, limit: int = 20) -> dict[str, Any]:
         """Return top singers, top individual scores, duets, and recent history."""

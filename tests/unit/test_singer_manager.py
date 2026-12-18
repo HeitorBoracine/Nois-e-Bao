@@ -495,12 +495,11 @@ class TestRosterMergeDelete:
         db.execute("UPDATE singers SET secret_hash = 'salt:hash' WHERE id = ?", (singer_id,))
         assert all("secret_hash" not in row for row in singers.get_roster())
 
-    def test_roster_marks_system_singers(self, singers):
+    def test_roster_leaves_out_system_singers(self, singers):
+        singers.get_or_create("YouTube")
         singers.get_or_create("Randomizer")
         singers.get_or_create("Dave")
-        roster = {r["name"]: r for r in singers.get_roster()}
-        assert roster["Randomizer"]["is_system"] is True
-        assert roster["Dave"]["is_system"] is False
+        assert [r["name"] for r in singers.get_roster()] == ["Dave"]
 
     def test_merge_repoints_plays_and_tombstones_the_loser(self, db, singers, add_play):
         loser = add_play("Dvae")

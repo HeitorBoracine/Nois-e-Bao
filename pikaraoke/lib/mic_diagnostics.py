@@ -181,7 +181,7 @@ def build_server_report(karaoke: Any, socketio_server: Any) -> str:
     now = time.time()
 
     info = [
-        f"versao palco livre: {VERSION}",
+        f"versao nois e bao: {VERSION}",
         f"python: {sys.version.split()[0]} ({platform.python_implementation()})",
         f"sistema: {platform.platform()} | maquina: {platform.node()}",
         f"url publicada: {getattr(karaoke, 'url', '?')}",
